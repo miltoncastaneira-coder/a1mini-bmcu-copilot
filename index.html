@@ -1,0 +1,1375 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Copiloto preflight local para Bambu Lab A1 mini + BMCU: audita las 5 solapas de Bambu Studio, parchea archivos .3mf y aprende de cada impresión." />
+  <title>Copiloto Bambu Lab A1 mini + BMCU</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%233b82f6'/><text x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='15' font-weight='700' fill='white'>A1</text></svg>" />
+  <style>
+    :root {
+      --bg: #111317;
+      --surface: #181b21;
+      --surface-alt: #1f232b;
+      --border: #2c313c;
+      --text: #eef1f6;
+      --muted: #98a2b3;
+      --primary: #3b82f6;
+      --primary-fg: #ffffff;
+      --secondary: #252a34;
+      --secondary-fg: #e2e8f0;
+      --success: #22c55e;
+      --warning: #eab308;
+      --error: #ef4444;
+      --radius: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+    html[data-theme="light"] {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --surface-alt: #f0f3f7;
+      --border: #d5dce6;
+      --text: #111827;
+      --muted: #526074;
+      --primary: #0f62fe;
+      --primary-fg: #ffffff;
+      --secondary: #e7ecf3;
+      --secondary-fg: #1f2937;
+      --success: #15803d;
+      --warning: #b45309;
+      --error: #b91c1c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    code { font-family: var(--mono); font-size: 0.92em; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 20px 16px 40px; }
+
+    /* Header */
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.015em; }
+    .hw-tag {
+      font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+      background: var(--surface); padding: 2px 8px; border-radius: 5px;
+    }
+    .subtitle { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .nav-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 7px 12px; border-radius: 6px; font-size: 12.5px; font-weight: 550;
+      cursor: pointer; transition: opacity 0.14s ease, background 0.14s ease;
+    }
+    .btn:hover { background: var(--surface-alt); }
+    .btn-primary {
+      background: var(--primary); color: var(--primary-fg); border-color: var(--primary);
+    }
+    .btn-primary:hover { opacity: 0.92; background: var(--primary); }
+    .btn-secondary { background: var(--secondary); color: var(--secondary-fg); }
+    .btn-danger { color: var(--error); }
+    .badge {
+      display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 11.5px;
+      font-weight: 600; border: 1px solid var(--border); background: var(--surface-alt);
+    }
+
+    /* Layout & Panels */
+    .grid-12 { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+    .col-5 { grid-column: span 5; }
+    .col-7 { grid-column: span 7; }
+    .col-8 { grid-column: span 8; }
+    .col-4 { grid-column: span 4; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 900px) {
+      .col-5, .col-7, .col-8, .col-4 { grid-column: span 12; }
+      .grid-3, .grid-2 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .section-space { display: flex; flex-direction: column; gap: 16px; }
+
+    /* Dropzone */
+    .dropzone {
+      border: 1.5px dashed var(--border); border-radius: 6px; padding: 20px 14px;
+      text-align: center; cursor: pointer; background: var(--surface-alt);
+      transition: border-color 0.15s ease;
+    }
+    .dropzone:hover, .dropzone.drag { border-color: var(--primary); }
+    .demo-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+    /* Profile cards */
+    .profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    @media (max-width: 680px) { .profile-grid { grid-template-columns: 1fr; } }
+    .prof-card {
+      text-align: left; padding: 9px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); cursor: pointer;
+    }
+    .prof-card.active { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .prof-title { font-size: 12px; font-weight: 650; }
+    .prof-sub { font-size: 11.5px; opacity: 0.82; margin-top: 2px; }
+
+    /* Material toggle */
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; padding: 2px; background: var(--surface-alt); }
+    .seg button { border: none; background: transparent; color: var(--muted); padding: 4px 10px; font-size: 12px; font-weight: 600; border-radius: 4px; cursor: pointer; }
+    .seg button.active { background: var(--primary); color: var(--primary-fg); }
+
+    /* Banners */
+    .banner-warn { border-color: var(--warning); }
+    .banner-err { border-color: var(--error); color: var(--error); }
+    .banner-ok { border-color: var(--success); color: var(--success); }
+
+    /* Tabs */
+    .tab-bar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-alt);
+    }
+    .tabs-scroll { display: flex; align-items: center; gap: 6px; overflow-x: auto; }
+    .tab-btn {
+      display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
+      border-radius: 6px; font-size: 12.5px; font-weight: 550; border: 1px solid transparent;
+      background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap;
+    }
+    .tab-btn.active { background: var(--surface); border-color: var(--primary); color: var(--text); }
+    .pill-crit { background: var(--error); color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .pill-warn { background: var(--warning); color: #000; padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700; }
+    .pill-ok { color: var(--success); font-size: 11px; font-weight: 700; }
+
+    /* Findings */
+    .findings-list > div { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; gap: 12px; align-items: flex-start; }
+    .findings-list > div:last-child { border-bottom: none; }
+    .val-chip {
+      display: inline-block; padding: 2px 7px; border-radius: 4px; font-family: var(--mono);
+      font-size: 12px; border: 1px solid var(--border); background: var(--surface-alt);
+    }
+    .sev-critical { color: var(--error); border-color: var(--error); }
+    .sev-warning { color: var(--warning); border-color: var(--warning); }
+    .sev-info { color: var(--primary); border-color: var(--primary); }
+    .sev-ok { color: var(--success); border-color: var(--success); }
+
+    /* Form controls */
+    input[type="text"], select, textarea {
+      width: 100%; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); font-family: inherit; font-size: 12.5px;
+    }
+    label.field-label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 550; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <div class="title-row">
+          <h1>Copiloto Bambu Lab A1 mini + BMCU</h1>
+          <span class="hw-tag">0.4 mm · PEI Texturizada · 180×180×180 mm</span>
+        </div>
+        <p class="subtitle">Audita tus <code>.3mf</code> en las 5 solapas de Bambu Studio, adapta impresiones al BMCU y aprende de cada resultado.</p>
+      </div>
+      <nav class="nav-wrap" aria-label="Navegación principal">
+        <button data-view="inspector" class="nav-btn btn btn-primary">Inspector .3mf</button>
+        <button data-view="stl" class="nav-btn btn">Asistente STL</button>
+        <button data-view="log" class="nav-btn btn">Bitácora <span id="log-count-badge" class="badge tabular">0</span></button>
+        <button data-view="bmcu" class="nav-btn btn">Guía BMCU</button>
+        <button id="theme-toggle" class="btn" title="Cambiar tema claro/oscuro">Tema</button>
+      </nav>
+    </header>
+
+    <!-- Learned Rules Strip -->
+    <section id="learned-banner" class="card hidden" style="margin-bottom: 16px; padding: 12px 14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+        <strong style="font-size:12px; text-transform:uppercase; letter-spacing:0.04em;">Reglas aprendidas activas (Bitácora)</strong>
+        <span id="learned-summary-count" style="font-size:12px; color:var(--muted);"></span>
+      </div>
+      <div id="learned-rules-list" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+    </section>
+
+    <!-- VIEW 1: INSPECTOR -->
+    <main id="view-inspector" class="section-space">
+      <div class="grid-12">
+        <div class="card col-5" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+          <div id="dropzone" class="dropzone">
+            <input id="file-input" type="file" accept=".3mf" class="hidden" />
+            <div style="font-weight:600; font-size:13.5px;">Arrastrá tu archivo <code>.3mf</code> acá o hacé clic</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">100% local en tu navegador · Funciona sin internet</div>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">O probá con un proyecto de ejemplo:</div>
+            <div class="demo-row">
+              <button data-demo="makerworld_multicolor_x1c" class="demo-btn btn btn-secondary">Demo: MakerWorld X1C 4 colores</button>
+              <button data-demo="pieza_alta_a1mini" class="demo-btn btn btn-secondary">Demo: Pieza alta A1 mini</button>
+              <button data-demo="caja_funcional_pla" class="demo-btn btn btn-secondary">Demo: Caja PLA+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card col-7" style="display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div>
+              <strong style="font-size:14px;">Objetivo de la impresión</strong>
+              <div id="profile-desc" style="font-size:12px; color:var(--muted); margin-top:2px;"></div>
+            </div>
+            <div class="seg">
+              <button data-material="PLA" class="mat-btn active">PLA</button>
+              <button data-material="PLA+" class="mat-btn">PLA+</button>
+            </div>
+          </div>
+          <div id="profile-pills" class="profile-grid"></div>
+        </div>
+      </div>
+
+      <section id="empty-state" class="card" style="text-align:center; padding:28px 16px;">
+        <div style="font-weight:600;">Subí un <code>.3mf</code> de Bambu Studio o MakerWorld para auditar las 5 solapas</div>
+        <p style="font-size:12.5px; color:var(--muted); max-width:620px; margin:6px auto 0;">
+          Detecta impresora origen, volumen vs cama 180×180×180 mm, relleno que choca con la boquilla, soportes difíciles de sacar, velocidades de bed-slinger y parámetros del BMCU.
+        </p>
+      </section>
+
+      <section id="error-banner" class="card banner-err hidden"></section>
+
+      <section id="audit-workspace" class="section-space hidden">
+        <div id="foreign-printer-banner" class="card banner-warn hidden">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:4px;">
+            <strong style="font-size:12px; color:var(--warning); text-transform:uppercase;">Proyecto armado para otra impresora</strong>
+            <code id="foreign-printer-name" style="font-size:12px; color:var(--muted);"></code>
+          </div>
+          <p style="margin:0; font-size:12.5px;">
+            Al abrir el <code>.3mf</code> corregido en Bambu Studio, elegí <strong>Bambu Lab A1 mini 0.4 nozzle</strong> en el selector de impresora y presioná <strong>Transferir</strong> para usar el G-code seguro de tu A1 mini.
+          </p>
+        </div>
+
+        <div class="grid-12">
+          <div class="card col-8 section-space" style="gap:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
+              <div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <strong id="file-title" style="font-size:15px;"></strong>
+                  <span id="bmcu-badge" class="badge hidden">Multicolor BMCU</span>
+                </div>
+                <div id="file-subtitle" style="font-size:12px; color:var(--muted); margin-top:3px;"></div>
+              </div>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <div style="text-align:right;">
+                  <div style="font-size:11.5px; color:var(--muted);">Salud A1 mini</div>
+                  <div id="health-score" class="tabular" style="font-size:20px; font-weight:700;"></div>
+                </div>
+                <img id="plate-thumb" alt="Vista previa" class="hidden" style="width:52px; height:52px; object-fit:contain; border:1px solid var(--border); border-radius:6px;" />
+              </div>
+            </div>
+
+            <div class="grid-4" style="padding-top:10px; border-top:1px solid var(--border);">
+              <div style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt);">
+                <div style="font-size:11.5px; color:var(--muted);">Críticos</div>
+                <div id="count-critical" class="tabular" style="font-size:16px; font-weight:700; color:var(--error);">0</div>
+              </div>
+              <div style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt);">
+                <div style="font-size:11.5px; color:var(--muted);">A ajustar</div>
+                <div id="count-warning" class="tabular" style="font-size:16px; font-weight:700; color:var(--warning);">0</div>
+              </div>
+              <div style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt);">
+                <div style="font-size:11.5px; color:var(--muted);">Sugerencias</div>
+                <div id="count-info" class="tabular" style="font-size:16px; font-weight:700; color:var(--primary);">0</div>
+              </div>
+              <div style="padding:8px 10px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt);">
+                <div style="font-size:11.5px; color:var(--muted);">Correctos</div>
+                <div id="count-ok" class="tabular" style="font-size:16px; font-weight:700; color:var(--success);">0</div>
+              </div>
+            </div>
+
+            <div>
+              <div style="font-size:12px; color:var(--muted); margin-bottom:6px;">Filamentos detectados (Slots BMCU / Carrete):</div>
+              <div id="filament-slots" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+            </div>
+          </div>
+
+          <div class="card col-4" style="display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:12px; color:var(--muted); text-transform:uppercase;">Cama A1 mini (180³)</strong>
+              <code id="geom-dims-badge" class="tabular" style="font-size:12px;"></code>
+            </div>
+            <div id="bed-svg-wrap" style="display:flex; justify-content:center; padding:4px 0;"></div>
+            <div id="geom-stability-note" style="font-size:12px; color:var(--muted);"></div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:0; overflow:hidden;">
+          <div class="tab-bar">
+            <div id="audit-tabs" class="tabs-scroll"></div>
+            <div style="display:flex; align-items:center; gap:10px; font-size:12px;">
+              <label style="display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--muted);">
+                <input id="filter-issues-only" type="checkbox" /> Solo ajustes por cambiar
+              </label>
+              <button id="btn-select-recommended" class="btn">Marcar recomendados</button>
+            </div>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+        </div>
+
+        <div class="card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px;">
+          <div style="font-size:12.5px; color:var(--muted);">
+            <strong id="selected-fix-count" class="tabular" style="color:var(--text);">0</strong> parches listos para escribir en el <code>.3mf</code> (limpia G-code viejo automáticamente).
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px;">
+            <button id="btn-download-3mf" class="btn btn-primary">Descargar .3mf Corregido</button>
+            <button id="btn-download-preset" class="btn btn-secondary">Descargar Perfil (.json)</button>
+            <button id="btn-copy-checklist" class="btn">Copiar Checklist</button>
+            <button id="btn-goto-log-prefill" class="btn">Registrar resultado</button>
+          </div>
+        </div>
+        <div id="action-feedback" class="card banner-ok hidden" style="padding:10px 14px; font-size:12.5px;"></div>
+      </section>
+    </main>
+
+    <!-- VIEW 2: STL -->
+    <section id="view-stl" class="section-space hidden">
+      <div class="card section-space">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <strong style="font-size:15px;">Asistente rápido para STL en cero</strong>
+            <div style="font-size:12.5px; color:var(--muted);">Elegí objetivo y características de la pieza para obtener los parámetros exactos de las 5 solapas.</div>
+          </div>
+          <button id="btn-stl-download-preset" class="btn btn-primary">Descargar Perfil (.json)</button>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <label class="field-label">1. Objetivo principal</label>
+            <div id="stl-profile-pills" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+          </div>
+          <div>
+            <label class="field-label">2. Características de la pieza</label>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:12px;">
+              <label class="btn" style="font-weight:450;"><input type="checkbox" class="stl-flag" value="tallSlender" /> Pieza alta / poca base</label>
+              <label class="btn" style="font-weight:450;"><input type="checkbox" class="stl-flag" value="heavyOverhangs" /> Voladizos grandes</label>
+              <label class="btn" style="font-weight:450;"><input type="checkbox" class="stl-flag" value="multicolorBmcu" /> Multicolor con BMCU</label>
+              <label class="btn" style="font-weight:450;"><input type="checkbox" class="stl-flag" value="fineDetail" /> Figura / Detalle fino</label>
+              <label class="btn" style="font-weight:450;"><input type="checkbox" class="stl-flag" value="tightTolerance" /> Encastres precisos</label>
+            </div>
+          </div>
+        </div>
+
+        <div id="stl-notes" class="hidden" style="padding:10px 12px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt); font-size:12px;"></div>
+        <div id="stl-grid" class="grid-3"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: LOGBOOK -->
+    <section id="view-log" class="section-space hidden">
+      <div class="grid-12">
+        <form id="log-form" class="card col-5 section-space" style="gap:12px;">
+          <div>
+            <strong style="font-size:15px;">Registrar impresión</strong>
+            <div style="font-size:12px; color:var(--muted);">Tus fallas o éxitos ajustan automáticamente el copiloto.</div>
+          </div>
+          <div>
+            <label class="field-label" for="log-project">Proyecto / Pieza</label>
+            <input id="log-project" type="text" required placeholder="Ej: Soporte auriculares multicolor" />
+          </div>
+          <div class="grid-2" style="gap:10px;">
+            <div>
+              <label class="field-label" for="log-filament">Filamento / Marca</label>
+              <input id="log-filament" type="text" value="PLA" placeholder="Ej: Printalot PLA+" />
+            </div>
+            <div>
+              <label class="field-label" for="log-profile">Perfil usado</label>
+              <select id="log-profile"></select>
+            </div>
+          </div>
+          <div>
+            <label class="field-label">¿Cómo salió? (podés marcar varios)</label>
+            <div id="outcome-chips" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
+          </div>
+          <div>
+            <label class="field-label" for="log-notes">Notas / Slot BMCU</label>
+            <textarea id="log-notes" rows="2" placeholder="Ej: Slot 2 trabó al retraer..."></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Guardar y actualizar reglas</button>
+        </form>
+
+        <div class="card col-7 section-space" style="justify-content:space-between;">
+          <div class="section-space" style="gap:12px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+              <strong style="font-size:15px;">Historial de impresiones</strong>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <button id="btn-copy-for-ant" class="btn btn-secondary">Copiar para Antigravity</button>
+                <button id="btn-export-logs" class="btn">Exportar JSON</button>
+                <label class="btn" style="cursor:pointer;">Importar<input id="import-logs-input" type="file" accept=".json" class="hidden" /></label>
+                <button id="btn-clear-logs" class="btn btn-danger">Vaciar</button>
+              </div>
+            </div>
+            <div id="log-history-list" class="section-space" style="gap:8px;"></div>
+          </div>
+          <div id="log-feedback" class="card banner-ok hidden" style="padding:8px 12px; font-size:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: BMCU GUIDE -->
+    <section id="view-bmcu" class="section-space hidden">
+      <div class="card banner-warn">
+        <strong style="color:var(--warning); font-size:13px;">Regla de seguridad crítica de hardware</strong>
+        <p style="margin:4px 0 0; font-size:12.5px;">
+          <strong>NUNCA conectes, desconectes ni flashees el BMCU con la A1 mini encendida.</strong> Apagá y desenchufá la impresora antes de tocar el cable del bus AMS para evitar dañar la placa madre o el BMCU.
+        </p>
+      </div>
+      <div class="grid-2">
+        <article class="card">
+          <strong style="font-size:14px;">1. Compatibilidad Firmware A1 mini + BMCU 370C</strong>
+          <ul style="font-size:12.5px; color:var(--muted); padding-left:18px; margin:8px 0 0;">
+            <li><strong style="color:var(--text);">A1 mini 01.05.00 – 01.07.02:</strong> Funciona normal con firmware BMCU <code>jarczakpawel/BMCU-C-PJARCZAK</code> configurado como <strong>AMS</strong> (no AMS Lite).</li>
+            <li><strong style="color:var(--text);">A1 mini &ge; 01.08.00:</strong> Bambu Studio bloquea envíos por verificación de dispositivo; usá <strong>OrcaStudio</strong> o mantené FW &le; 01.07.02.</li>
+            <li>Usá la variante <code>AMS_AUTO</code> y modo <code>standard(A1)</code> con <code>BMCU-Flasher</code>.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <strong style="font-size:14px;">2. Calibración del Buffer Hall (anti "Failed to retract")</strong>
+          <ol style="font-size:12.5px; color:var(--muted); padding-left:18px; margin:8px 0 0;">
+            <li>Retirá el filamento de los 4 canales del BMCU.</li>
+            <li>Mantené presionado cualquier buffer ~5 segundos (graba punto neutro).</li>
+            <li>Cuando parpadee <strong>AZUL</strong>, empujalo hasta el fondo 1 s y soltalo.</li>
+            <li>Cuando parpadee <strong>ROJO</strong>, tiralo todo hacia afuera 1 s y soltalo.</li>
+            <li>Repetí en los 4 canales.</li>
+          </ol>
+        </article>
+        <article class="card">
+          <strong style="font-size:14px;">3. Medida de retracción y tubos PTFE</strong>
+          <ul style="font-size:12.5px; color:var(--muted); padding-left:18px; margin:8px 0 0;">
+            <li>La retracción de cambio en BMCU se mide desde la salida del <strong>splitter de 4 vías</strong> (variante <code>9.5 cm</code> en PJARCZAK).</li>
+            <li>Cortá las puntas del filamento en diagonal limpia (45°) y evitá PLA húmedo/quebradizo.</li>
+            <li>Verificá que el tubo PTFE no haga curvas cerradas cuando el eje Z sube o corta en el extremo.</li>
+          </ul>
+        </article>
+        <article class="card">
+          <strong style="font-size:14px;">4. Qué optimiza el Copiloto en el Slicer para BMCU</strong>
+          <ul style="font-size:12.5px; color:var(--muted); padding-left:18px; margin:8px 0 0;">
+            <li><strong style="color:var(--text);">Temp. PLA 210–215 °C:</strong> Evita que al cortar se forme un bulbo blando que trabe la retracción.</li>
+            <li><strong style="color:var(--text);">Torre de purga con Brim 5–6 mm:</strong> Evita despegues en medio de cambios múltiples.</li>
+            <li><strong style="color:var(--text);">Purgar en soportes y relleno:</strong> Menos desperdicio y cambios más estables.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (() => {
+      // Load theme preference
+      const THEME_KEY = 'a1mini_bmcu_theme_v1';
+      const savedTheme = localStorage.getItem(THEME_KEY);
+      if (savedTheme === 'light' || savedTheme === 'dark') {
+        document.documentElement.setAttribute('data-theme', savedTheme);
+      }
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+        const next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem(THEME_KEY, next);
+      });
+    })();
+
+    // Full inline engine for 100% offline file:// compatibility
+    (() => {
+      const A1_MINI_LIMITS = { maxX: 180, maxY: 180, maxZ: 180, nozzleDiameter: 0.4, bedType: 'Textured PEI Plate' };
+      const TAB_META = [
+        { id: 'bmcu_impresora', label: 'Impresora y BMCU' },
+        { id: 'calidad', label: 'Calidad' },
+        { id: 'fuerza', label: 'Fuerza' },
+        { id: 'velocidad', label: 'Velocidad' },
+        { id: 'soporte', label: 'Soporte' },
+        { id: 'otros', label: 'Otros' },
+      ];
+      const PROFILES = {
+        estandar: {
+          id: 'estandar', name: 'Estándar Seguro (0.20 mm)', badge: 'Uso diario',
+          summary: 'Equilibrio entre velocidad, buena superficie y cero choques de boquilla en placa PEI.',
+          inherits: '0.20mm Standard @BBL A1M',
+          targets: {
+            layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5',
+            seam_position: 'aligned', seam_placement_away_from_overhangs: '1', wall_generator: 'classic',
+            precise_outer_wall: '1', elefant_foot_compensation: '0.15', detect_overhang_wall: '1',
+            only_one_wall_top: '1', reduce_crossing_wall: '1', wall_loops: '3', top_shell_layers: '4',
+            top_shell_thickness: '0.8', bottom_shell_layers: '3', top_surface_pattern: 'monotonicline',
+            bottom_surface_pattern: 'monotonic', sparse_infill_density: '15%', sparse_infill_pattern: 'gyroid',
+            ensure_vertical_shell_thickness: '1', wall_infill_order: 'inner wall/outer wall/infill',
+            initial_layer_speed: '40', initial_layer_infill_speed: '70', outer_wall_speed: '120',
+            inner_wall_speed: '180', sparse_infill_speed: '220', top_surface_speed: '120',
+            default_acceleration: '6000', outer_wall_acceleration: '3500', enable_overhang_speed: '1',
+            overhang_2_4_speed: '45', overhang_3_4_speed: '25', overhang_4_4_speed: '10', bridge_speed: '40',
+            support_type: 'tree(auto)', support_style: 'tree_organic', support_top_z_distance: '0.24',
+            support_bottom_z_distance: '0.22', support_interface_top_layers: '2', support_interface_pattern: 'rectilinear',
+            support_interface_spacing: '0.45', support_object_xy_distance: '0.5', support_on_build_plate_only: '1',
+            support_remove_small_overhang: '0', tree_support_brim_width: '5', independent_support_layer_height: '0',
+            timelapse_type: '0', skirt_loops: '0', brim_object_gap: '0.15', prime_tower_brim_width: '5',
+            prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '1',
+          },
+          filamentTargets: {
+            nozzle_temperature: '215', nozzle_temperature_initial_layer: '220',
+            textured_plate_temp: '65', textured_plate_temp_initial_layer: '65', filament_max_volumetric_speed: '16',
+          },
+        },
+        estetico: {
+          id: 'estetico', name: 'Alta Calidad / Figuras (0.16 mm)', badge: 'Detalle fino',
+          summary: 'Arachne, pared externa lenta, costuras ocultas y soportes árbol fáciles de despegar sin marcas.',
+          inherits: '0.16mm Optimal @BBL A1M',
+          targets: {
+            layer_height: '0.16', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5',
+            seam_position: 'back', seam_placement_away_from_overhangs: '1', wall_generator: 'arachne',
+            precise_outer_wall: '1', elefant_foot_compensation: '0.15', detect_overhang_wall: '1',
+            only_one_wall_top: '1', reduce_crossing_wall: '1', wall_loops: '3', top_shell_layers: '5',
+            top_shell_thickness: '0.8', bottom_shell_layers: '4', top_surface_pattern: 'monotonicline',
+            bottom_surface_pattern: 'monotonic', sparse_infill_density: '15%', sparse_infill_pattern: 'gyroid',
+            ensure_vertical_shell_thickness: '1', wall_infill_order: 'inner wall/outer wall/infill',
+            initial_layer_speed: '35', initial_layer_infill_speed: '65', outer_wall_speed: '70',
+            inner_wall_speed: '150', sparse_infill_speed: '190', top_surface_speed: '100',
+            default_acceleration: '5000', outer_wall_acceleration: '2500', enable_overhang_speed: '1',
+            overhang_2_4_speed: '35', overhang_3_4_speed: '20', overhang_4_4_speed: '10', bridge_speed: '35',
+            support_type: 'tree(auto)', support_style: 'tree_organic', support_top_z_distance: '0.20',
+            support_bottom_z_distance: '0.20', support_interface_top_layers: '2', support_interface_pattern: 'rectilinear',
+            support_interface_spacing: '0.45', support_object_xy_distance: '0.5', support_on_build_plate_only: '1',
+            support_remove_small_overhang: '0', tree_support_brim_width: '6', independent_support_layer_height: '0',
+            timelapse_type: '0', skirt_loops: '0', brim_object_gap: '0.15', prime_tower_brim_width: '5',
+            prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '0',
+          },
+          filamentTargets: {
+            nozzle_temperature: '212', nozzle_temperature_initial_layer: '218',
+            textured_plate_temp: '65', textured_plate_temp_initial_layer: '65', filament_max_volumetric_speed: '15',
+          },
+        },
+        funcional: {
+          id: 'funcional', name: 'Pieza Funcional / Fuerte (0.20 mm)', badge: 'Estructural',
+          summary: '4 perímetros, 25% gyroid, precisión dimensional y flujo contenido para encastres y soportes mecánicos.',
+          inherits: '0.20mm Strength @BBL A1M',
+          targets: {
+            layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5',
+            seam_position: 'aligned', seam_placement_away_from_overhangs: '1', wall_generator: 'classic',
+            precise_outer_wall: '1', elefant_foot_compensation: '0.15', detect_overhang_wall: '1',
+            only_one_wall_top: '1', reduce_crossing_wall: '1', wall_loops: '4', top_shell_layers: '5',
+            top_shell_thickness: '1.0', bottom_shell_layers: '4', top_surface_pattern: 'monotonicline',
+            bottom_surface_pattern: 'monotonic', sparse_infill_density: '25%', sparse_infill_pattern: 'gyroid',
+            ensure_vertical_shell_thickness: '1', wall_infill_order: 'inner wall/outer wall/infill',
+            initial_layer_speed: '40', initial_layer_infill_speed: '70', outer_wall_speed: '100',
+            inner_wall_speed: '160', sparse_infill_speed: '200', top_surface_speed: '110',
+            default_acceleration: '5500', outer_wall_acceleration: '3000', enable_overhang_speed: '1',
+            overhang_2_4_speed: '40', overhang_3_4_speed: '25', overhang_4_4_speed: '10', bridge_speed: '35',
+            support_type: 'normal(auto)', support_style: 'snug', support_top_z_distance: '0.24',
+            support_bottom_z_distance: '0.22', support_interface_top_layers: '2', support_interface_pattern: 'rectilinear',
+            support_interface_spacing: '0.45', support_object_xy_distance: '0.5', support_on_build_plate_only: '1',
+            support_remove_small_overhang: '0', tree_support_brim_width: '5', independent_support_layer_height: '0',
+            timelapse_type: '0', skirt_loops: '0', brim_object_gap: '0.15', prime_tower_brim_width: '5',
+            prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '1',
+          },
+          filamentTargets: {
+            nozzle_temperature: '218', nozzle_temperature_initial_layer: '222',
+            textured_plate_temp: '65', textured_plate_temp_initial_layer: '65', filament_max_volumetric_speed: '16',
+          },
+        },
+        bmcu_multicolor: {
+          id: 'bmcu_multicolor', name: 'Multicolor BMCU Anti-Trabas (0.20 mm)', badge: 'Especial BMCU',
+          summary: 'Minimiza hinchazón de punta en cortes, refuerza torre de purga con brim amplio y evita trabas del buffer.',
+          inherits: '0.20mm Standard @BBL A1M',
+          targets: {
+            layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5',
+            seam_position: 'aligned', seam_placement_away_from_overhangs: '1', wall_generator: 'classic',
+            precise_outer_wall: '1', elefant_foot_compensation: '0.15', detect_overhang_wall: '1',
+            only_one_wall_top: '1', reduce_crossing_wall: '1', wall_loops: '3', top_shell_layers: '4',
+            top_shell_thickness: '0.8', bottom_shell_layers: '3', top_surface_pattern: 'monotonicline',
+            bottom_surface_pattern: 'monotonic', sparse_infill_density: '15%', sparse_infill_pattern: 'gyroid',
+            ensure_vertical_shell_thickness: '1', wall_infill_order: 'inner wall/outer wall/infill',
+            initial_layer_speed: '40', initial_layer_infill_speed: '70', outer_wall_speed: '100',
+            inner_wall_speed: '170', sparse_infill_speed: '210', top_surface_speed: '110',
+            default_acceleration: '5500', outer_wall_acceleration: '3000', enable_overhang_speed: '1',
+            overhang_2_4_speed: '45', overhang_3_4_speed: '25', overhang_4_4_speed: '10', bridge_speed: '40',
+            support_type: 'tree(auto)', support_style: 'tree_organic', support_top_z_distance: '0.24',
+            support_bottom_z_distance: '0.22', support_interface_top_layers: '2', support_interface_pattern: 'rectilinear',
+            support_interface_spacing: '0.45', support_object_xy_distance: '0.5', support_on_build_plate_only: '1',
+            support_remove_small_overhang: '0', tree_support_brim_width: '6', independent_support_layer_height: '0',
+            timelapse_type: '0', skirt_loops: '0', brim_object_gap: '0.15', enable_prime_tower: '1',
+            prime_tower_brim_width: '6', prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '1', flush_multiplier: '0.75',
+          },
+          filamentTargets: {
+            nozzle_temperature: '212', nozzle_temperature_initial_layer: '218',
+            textured_plate_temp: '65', textured_plate_temp_initial_layer: '65', filament_max_volumetric_speed: '15',
+          },
+        },
+        rapido: {
+          id: 'rapido', name: 'Prototipo Rápido Seguro (0.24 mm)', badge: 'Rápido',
+          summary: 'Capa de 0.24 mm y menos ciclos de tiempo, manteniendo gyroid para no arrancar piezas de la cama.',
+          inherits: '0.24mm Draft @BBL A1M',
+          targets: {
+            layer_height: '0.24', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5',
+            seam_position: 'aligned', seam_placement_away_from_overhangs: '1', wall_generator: 'classic',
+            precise_outer_wall: '1', elefant_foot_compensation: '0.15', detect_overhang_wall: '1',
+            only_one_wall_top: '1', reduce_crossing_wall: '1', wall_loops: '2', top_shell_layers: '4',
+            top_shell_thickness: '0.96', bottom_shell_layers: '3', top_surface_pattern: 'monotonicline',
+            bottom_surface_pattern: 'monotonic', sparse_infill_density: '12%', sparse_infill_pattern: 'gyroid',
+            ensure_vertical_shell_thickness: '1', wall_infill_order: 'inner wall/outer wall/infill',
+            initial_layer_speed: '45', initial_layer_infill_speed: '80', outer_wall_speed: '140',
+            inner_wall_speed: '210', sparse_infill_speed: '250', top_surface_speed: '140',
+            default_acceleration: '7000', outer_wall_acceleration: '4000', enable_overhang_speed: '1',
+            overhang_2_4_speed: '50', overhang_3_4_speed: '30', overhang_4_4_speed: '15', bridge_speed: '45',
+            support_type: 'tree(auto)', support_style: 'tree_slim', support_top_z_distance: '0.26',
+            support_bottom_z_distance: '0.24', support_interface_top_layers: '2', support_interface_pattern: 'rectilinear',
+            support_interface_spacing: '0.45', support_object_xy_distance: '0.5', support_on_build_plate_only: '1',
+            support_remove_small_overhang: '0', tree_support_brim_width: '5', independent_support_layer_height: '0',
+            timelapse_type: '0', skirt_loops: '0', brim_object_gap: '0.15', prime_tower_brim_width: '5',
+            prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '1',
+          },
+          filamentTargets: {
+            nozzle_temperature: '218', nozzle_temperature_initial_layer: '222',
+            textured_plate_temp: '65', textured_plate_temp_initial_layer: '65', filament_max_volumetric_speed: '18',
+          },
+        },
+      };
+      const CROSSING_INFILL_PATTERNS = new Set(['grid', 'triangles', 'tri-hexagon', 'cubic', 'adaptivecubic']);
+      const OUTCOME_DEFINITIONS = [
+        { id: 'ok', label: 'Salió perfecta' },
+        { id: 'bmcu_load', label: 'Traba BMCU al cargar' },
+        { id: 'bmcu_retract', label: 'Traba BMCU al retraer' },
+        { id: 'supports_stuck', label: 'Soportes pegados' },
+        { id: 'stringing', label: 'Stringing / hilos' },
+        { id: 'bed_detach', label: 'Se despegó / golpeó' },
+        { id: 'bad_seam', label: 'Costura muy visible' },
+        { id: 'overhang_droop', label: 'Voladizos caídos' },
+      ];
+      const CRC_TABLE = (() => {
+        const t = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          t[i] = c >>> 0;
+        }
+        return t;
+      })();
+      function crc32(bytes) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+      const textEncoder = new TextEncoder(), textDecoder = new TextDecoder('utf-8');
+      async function runTransformStream(stream, inputUint8) {
+        const writer = stream.writable.getWriter(), reader = stream.readable.getReader();
+        const chunks = []; let totalLen = 0;
+        const r = (async () => { while (true) { const { value, done } = await reader.read(); if (done) break; chunks.push(value); totalLen += value.length; } })();
+        const w = (async () => { const C = 65536; for (let o = 0; o < inputUint8.length; o += C) await writer.write(inputUint8.subarray(o, Math.min(o + C, inputUint8.length))); await writer.close(); })();
+        await Promise.all([r, w]);
+        const out = new Uint8Array(totalLen); let p = 0;
+        for (const ch of chunks) { out.set(ch, p); p += ch.length; }
+        return out;
+      }
+      async function inflateRaw(b) { return runTransformStream(new DecompressionStream('deflate-raw'), b); }
+      async function deflateRaw(b) { return typeof CompressionStream === 'undefined' ? null : runTransformStream(new CompressionStream('deflate-raw'), b); }
+      function parseZip(arrayBuffer) {
+        const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+        const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const minOffset = Math.max(0, bytes.length - 65557);
+        let eocdOffset = -1;
+        for (let i = bytes.length - 22; i >= minOffset; i--) {
+          if (dv.getUint32(i, true) === 0x06054b50 && i + 22 + dv.getUint16(i + 20, true) <= bytes.length) { eocdOffset = i; break; }
+        }
+        if (eocdOffset === -1) throw new Error('Archivo ZIP / .3mf inválido.');
+        const entryCount = dv.getUint16(eocdOffset + 10, true), cdOffset = dv.getUint32(eocdOffset + 16, true);
+        const entries = new Map(), order = []; let pos = cdOffset;
+        for (let idx = 0; idx < entryCount; idx++) {
+          if (pos + 46 > bytes.length || dv.getUint32(pos, true) !== 0x02014b50) throw new Error('Directorio central corrupto.');
+          const flags = dv.getUint16(pos + 8, true), compressionMethod = dv.getUint16(pos + 10, true);
+          const modTime = dv.getUint16(pos + 12, true), modDate = dv.getUint16(pos + 14, true);
+          const entryCrc = dv.getUint32(pos + 16, true), compressedSize = dv.getUint32(pos + 20, true);
+          const uncompressedSize = dv.getUint32(pos + 24, true), nameLen = dv.getUint16(pos + 28, true);
+          const extraLen = dv.getUint16(pos + 30, true), commentLen = dv.getUint16(pos + 32, true);
+          const externalAttr = dv.getUint32(pos + 38, true), localOffset = dv.getUint32(pos + 42, true);
+          const name = textDecoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+          pos += 46 + nameLen + extraLen + commentLen;
+          if (localOffset + 30 > bytes.length || dv.getUint32(localOffset, true) !== 0x04034b50) throw new Error(`Cabecera local inválida (${name})`);
+          const dataStart = localOffset + 30 + dv.getUint16(localOffset + 26, true) + dv.getUint16(localOffset + 28, true);
+          entries.set(name, { name, flags, compressionMethod, modTime, modDate, crc32: entryCrc, compressedSize, uncompressedSize, externalAttr, rawCompressed: bytes.slice(dataStart, dataStart + compressedSize), modifiedBytes: null });
+          order.push(name);
+        }
+        return {
+          entries, order,
+          async getBytes(n) { const e = entries.get(n); if (!e) return null; if (e.modifiedBytes) return e.modifiedBytes; if (e.compressionMethod === 0) return e.rawCompressed; if (e.compressionMethod === 8) return inflateRaw(e.rawCompressed); throw new Error('Método ZIP no soportado'); },
+          async getText(n) { const b = await this.getBytes(n); return b ? textDecoder.decode(b) : null; },
+          setText(n, s) { this.setBytes(n, textEncoder.encode(s)); },
+          setBytes(n, u) { const e = entries.get(n); if (e) e.modifiedBytes = u; else { entries.set(n, { name: n, flags: 0x0800, compressionMethod: 8, modTime: 0, modDate: 0x5421, crc32: 0, compressedSize: 0, uncompressedSize: u.length, externalAttr: 0, rawCompressed: null, modifiedBytes: u }); order.push(n); } },
+          delete(n) { entries.delete(n); const i = order.indexOf(n); if (i !== -1) order.splice(i, 1); },
+          async toUint8Array() {
+            const prepared = []; let localTotal = 0, cdTotal = 0;
+            for (const name of order) {
+              const entry = entries.get(name); if (!entry) continue;
+              const nameBytes = textEncoder.encode(name);
+              let method = entry.compressionMethod, payload = entry.rawCompressed, entryCrc = entry.crc32, uncompSize = entry.uncompressedSize;
+              if (entry.modifiedBytes !== null) {
+                const raw = entry.modifiedBytes; entryCrc = crc32(raw); uncompSize = raw.length;
+                const d = raw.length > 0 ? await deflateRaw(raw) : new Uint8Array(0);
+                if (d && d.length < raw.length) { method = 8; payload = d; } else { method = 0; payload = raw; }
+              }
+              prepared.push({ nameBytes, method, modTime: entry.modTime || 0, modDate: entry.modDate || 0x5421, crc: entryCrc, compSize: payload.length, uncompSize, externalAttr: entry.externalAttr || 0, payload, localOffset: localTotal });
+              localTotal += 30 + nameBytes.length + payload.length; cdTotal += 46 + nameBytes.length;
+            }
+            const out = new Uint8Array(localTotal + cdTotal + 22), outDv = new DataView(out.buffer); let cursor = 0;
+            for (const item of prepared) {
+              outDv.setUint32(cursor, 0x04034b50, true); outDv.setUint16(cursor + 4, 20, true); outDv.setUint16(cursor + 6, 0x0800, true);
+              outDv.setUint16(cursor + 8, item.method, true); outDv.setUint16(cursor + 10, item.modTime, true); outDv.setUint16(cursor + 12, item.modDate, true);
+              outDv.setUint32(cursor + 14, item.crc, true); outDv.setUint32(cursor + 18, item.compSize, true); outDv.setUint32(cursor + 22, item.uncompSize, true);
+              outDv.setUint16(cursor + 26, item.nameBytes.length, true);
+              out.set(item.nameBytes, cursor + 30); out.set(item.payload, cursor + 30 + item.nameBytes.length);
+              cursor += 30 + item.nameBytes.length + item.compSize;
+            }
+            const cdStart = cursor;
+            for (const item of prepared) {
+              outDv.setUint32(cursor, 0x02014b50, true); outDv.setUint16(cursor + 4, 20, true); outDv.setUint16(cursor + 6, 20, true);
+              outDv.setUint16(cursor + 8, 0x0800, true); outDv.setUint16(cursor + 10, item.method, true); outDv.setUint16(cursor + 12, item.modTime, true);
+              outDv.setUint16(cursor + 14, item.modDate, true); outDv.setUint32(cursor + 16, item.crc, true); outDv.setUint32(cursor + 20, item.compSize, true);
+              outDv.setUint32(cursor + 24, item.uncompSize, true); outDv.setUint16(cursor + 28, item.nameBytes.length, true);
+              outDv.setUint32(cursor + 38, item.externalAttr, true); outDv.setUint32(cursor + 42, item.localOffset, true);
+              out.set(item.nameBytes, cursor + 46); cursor += 46 + item.nameBytes.length;
+            }
+            outDv.setUint32(cursor, 0x06054b50, true); outDv.setUint16(cursor + 8, prepared.length, true); outDv.setUint16(cursor + 10, prepared.length, true);
+            outDv.setUint32(cursor + 12, cdTotal, true); outDv.setUint32(cursor + 16, cdStart, true);
+            return out;
+          },
+        };
+      }
+      function parseModelSettingsXml(xml) {
+        if (!xml) return { objects: [], plates: [], objectOverrides: [], extrudersUsed: [] };
+        const objects = [], objectOverrides = [], extruderSet = new Set();
+        const objectRegex = /<object\b([^>]*)>([\s\S]*?)<\/object>/g; let objMatch;
+        while ((objMatch = objectRegex.exec(xml)) !== null) {
+          const id = /\bid=["']([^"']+)["']/.exec(objMatch[1])?.[1] || String(objects.length + 1);
+          const body = objMatch[2], meta = {}, firstPart = body.indexOf('<part'), header = firstPart === -1 ? body : body.slice(0, firstPart);
+          const metaRegex = /<metadata\s+key=["']([^"']+)["']\s+value=["']([^"']*)["']\s*\/?>/g; let m;
+          while ((m = metaRegex.exec(header)) !== null) {
+            meta[m[1]] = m[2]; if (m[1] === 'extruder' && m[2]) extruderSet.add(m[2]);
+            if (['sparse_infill_pattern', 'wall_loops', 'enable_support', 'sparse_infill_density', 'support_type'].includes(m[1])) objectOverrides.push({ objectId: id, objectName: meta.name || `Objeto ${id}`, key: m[1], value: m[2] });
+          }
+          const partRegex = /<part\b([^>]*)>([\s\S]*?)<\/part>/g; let pMatch, partsCount = 0;
+          while ((pMatch = partRegex.exec(body)) !== null) {
+            partsCount++; const pMeta = {}, pmRegex = /<metadata\s+key=["']([^"']+)["']\s+value=["']([^"']*)["']\s*\/?>/g; let pm;
+            while ((pm = pmRegex.exec(pMatch[2])) !== null) {
+              pMeta[pm[1]] = pm[2]; if (pm[1] === 'extruder' && pm[2]) extruderSet.add(pm[2]);
+              if (['sparse_infill_pattern', 'wall_loops', 'enable_support'].includes(pm[1])) objectOverrides.push({ objectId: id, objectName: `${meta.name || `Objeto ${id}`} / ${pMeta.name || 'Parte'}`, key: pm[1], value: pm[2] });
+            }
+          }
+          objects.push({ id, name: meta.name || `Objeto ${id}`, meta, partsCount });
+        }
+        return { objects, plates: [], objectOverrides, extrudersUsed: Array.from(extruderSet) };
+      }
+      function parseSliceInfoXml(xml) {
+        if (!xml) return null;
+        const result = { predictionSec: null, weightGrams: null, filaments: [] };
+        const filRegex = /<filament\b([^>]+)\/?>/g; let f;
+        while ((f = filRegex.exec(xml)) !== null) result.filaments.push({ id: /\bid=["']([^"']+)["']/.exec(f[1])?.[1] });
+        return result;
+      }
+      function scanVerticesBounds(modelXml) {
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity, count = 0;
+        const vRegex = /<vertex\s+[^>]*?x=["']([^"']+)["'][^>]*?y=["']([^"']+)["'][^>]*?z=["']([^"']+)["']/g; let m;
+        while ((m = vRegex.exec(modelXml)) !== null) {
+          const x = parseFloat(m[1]), y = parseFloat(m[2]), z = parseFloat(m[3]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
+            if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
+            count++;
+          }
+        }
+        if (count === 0) {
+          const anyV = /<vertex\s+([^>]+)\/?>/g;
+          while ((m = anyV.exec(modelXml)) !== null) {
+            const xm = /\bx=["']([^"']+)["']/.exec(m[1]), ym = /\by=["']([^"']+)["']/.exec(m[1]), zm = /\bz=["']([^"']+)["']/.exec(m[1]);
+            if (xm && ym && zm) {
+              const x = parseFloat(xm[1]), y = parseFloat(ym[1]), z = parseFloat(zm[1]);
+              if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+                if (x < minX) minX = x; if (y < minY) minY = y; if (z < minZ) minZ = z;
+                if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
+                count++;
+              }
+            }
+          }
+        }
+        return count === 0 ? null : { minX, maxX, minY, maxY, minZ, maxZ, vertexCount: count };
+      }
+      function parseBuildItems(rootModelXml) {
+        const items = [], buildMatch = /<build\b[^>]*>([\s\S]*?)<\/build>/.exec(rootModelXml);
+        if (buildMatch) {
+          const itemRegex = /<item\b([^>]*?)\/?>/g; let m;
+          while ((m = itemRegex.exec(buildMatch[1])) !== null) {
+            const objectId = /\bobjectid=["']([^"']+)["']/.exec(m[1])?.[1] || null;
+            const trStr = /\btransform=["']([^"']+)["']/.exec(m[1])?.[1] || null;
+            let transform = null;
+            if (trStr) { const n = trStr.trim().split(/\s+/).map(Number); if (n.length === 12 && n.every(Number.isFinite)) transform = n; }
+            items.push({ objectId, transform });
+          }
+        }
+        const objectToComponents = new Map(), objRegex = /<object\b[^>]*\bid=["']([^"']+)["'][^>]*>([\s\S]*?)<\/object>/g; let om;
+        while ((om = objRegex.exec(rootModelXml)) !== null) {
+          const comps = [], compRegex = /<component\b([^>]*?)\/?>/g; let cm;
+          while ((cm = compRegex.exec(om[2])) !== null) {
+            const pathAttr = /\b(?:p:)?path=["']([^"']+)["']/.exec(cm[1])?.[1];
+            const trStr = /\btransform=["']([^"']+)["']/.exec(cm[1])?.[1];
+            let transform = null;
+            if (trStr) { const n = trStr.trim().split(/\s+/).map(Number); if (n.length === 12 && n.every(Number.isFinite)) transform = n; }
+            if (pathAttr) comps.push({ path: pathAttr.replace(/^\/+/, ''), transform });
+          }
+          if (comps.length > 0) objectToComponents.set(om[1], comps);
+        }
+        return { items, objectToComponents };
+      }
+      function transformBBox(bbox, t) {
+        if (!t) return bbox;
+        let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        for (const x of [bbox.minX, bbox.maxX]) for (const y of [bbox.minY, bbox.maxY]) for (const z of [bbox.minZ, bbox.maxZ]) {
+          const nx = x * t[0] + y * t[3] + z * t[6] + t[9], ny = x * t[1] + y * t[4] + z * t[7] + t[10], nz = x * t[2] + y * t[5] + z * t[8] + t[11];
+          if (nx < minX) minX = nx; if (ny < minY) minY = ny; if (nz < minZ) minZ = nz;
+          if (nx > maxX) maxX = nx; if (ny > maxY) maxY = ny; if (nz > maxZ) maxZ = nz;
+        }
+        return { minX, maxX, minY, maxY, minZ, maxZ, vertexCount: bbox.vertexCount };
+      }
+      function uint8ToBase64(uint8) {
+        let bin = ''; const chunk = 0x8000;
+        for (let i = 0; i < uint8.length; i += chunk) bin += String.fromCharCode(...uint8.subarray(i, i + chunk));
+        return btoa(bin);
+      }
+      async function parseBambu3mf(arrayBuffer, filename = 'proyecto.3mf') {
+        const zip = parseZip(arrayBuffer), entryNames = zip.order;
+        const projectSettingsText = await zip.getText('Metadata/project_settings.config');
+        if (!projectSettingsText) throw new Error('Este .3mf no contiene Metadata/project_settings.config. Guardalo como proyecto en Bambu Studio.');
+        const settings = JSON.parse(projectSettingsText);
+        const modelMeta = parseModelSettingsXml(await zip.getText('Metadata/model_settings.config'));
+        const sliceInfo = parseSliceInfoXml(await zip.getText('Metadata/slice_info.config'));
+        let thumbnailUrl = null;
+        const thumbName = entryNames.find((n) => /^Metadata\/plate_\d+\.png$/i.test(n)) || entryNames.find((n) => /^Metadata\/thumbnail.*\.png$/i.test(n));
+        if (thumbName) { const tb = await zip.getBytes(thumbName); if (tb && tb.length) thumbnailUrl = `data:image/png;base64,${uint8ToBase64(tb)}`; }
+        const gcodeEntries = entryNames.filter((n) => /^Metadata\/plate_.*\.gcode(\.md5)?$/i.test(n));
+        const modelFiles = entryNames.filter((n) => /^3D\/.*\.model$/i.test(n));
+        const rootModelXml = await zip.getText('3D/3dmodel.model');
+        const { items: buildItems, objectToComponents } = rootModelXml ? parseBuildItems(rootModelXml) : { items: [], objectToComponents: new Map() };
+        const perFileBounds = new Map(); let totalVertices = 0;
+        for (const mName of modelFiles) {
+          const xml = mName === '3D/3dmodel.model' ? rootModelXml : await zip.getText(mName);
+          if (!xml) continue;
+          const b = scanVerticesBounds(xml);
+          if (b) { perFileBounds.set(mName, b); totalVertices += b.vertexCount; }
+        }
+        let combinedBounds = null;
+        const mergeBox = (box) => {
+          if (!box) return;
+          if (!combinedBounds) combinedBounds = { ...box };
+          else {
+            combinedBounds.minX = Math.min(combinedBounds.minX, box.minX); combinedBounds.maxX = Math.max(combinedBounds.maxX, box.maxX);
+            combinedBounds.minY = Math.min(combinedBounds.minY, box.minY); combinedBounds.maxY = Math.max(combinedBounds.maxY, box.maxY);
+            combinedBounds.minZ = Math.min(combinedBounds.minZ, box.minZ); combinedBounds.maxZ = Math.max(combinedBounds.maxZ, box.maxZ);
+          }
+        };
+        if (buildItems.length > 0 && objectToComponents.size > 0) {
+          for (const item of buildItems) {
+            for (const comp of objectToComponents.get(item.objectId) || []) {
+              const rawBox = perFileBounds.get(comp.path); if (!rawBox) continue;
+              mergeBox(item.transform ? transformBBox(comp.transform ? transformBBox(rawBox, comp.transform) : rawBox, item.transform) : (comp.transform ? transformBBox(rawBox, comp.transform) : rawBox));
+            }
+          }
+        }
+        if (!combinedBounds) {
+          for (const [mName, rawBox] of perFileBounds.entries()) {
+            mergeBox(buildItems.length === 1 && buildItems[0].transform && mName === '3D/3dmodel.model' ? transformBBox(rawBox, buildItems[0].transform) : rawBox);
+          }
+        }
+        let geometry = null;
+        if (combinedBounds) {
+          const widthX = Math.max(0.1, Number((combinedBounds.maxX - combinedBounds.minX).toFixed(1)));
+          const depthY = Math.max(0.1, Number((combinedBounds.maxY - combinedBounds.minY).toFixed(1)));
+          const heightZ = Math.max(0.1, Number((combinedBounds.maxZ - combinedBounds.minZ).toFixed(1)));
+          const minFootprint = Math.max(1, Math.min(widthX, depthY)), aspectRatio = Number((heightZ / minFootprint).toFixed(2));
+          geometry = {
+            widthX, depthY, heightZ, aspectRatio, vertexCount: totalVertices,
+            exceedsBed: widthX > A1_MINI_LIMITS.maxX || depthY > A1_MINI_LIMITS.maxY || heightZ > A1_MINI_LIMITS.maxZ,
+            isTallSlender: heightZ > 75 || (aspectRatio > 2.2 && heightZ > 45) || minFootprint < 24,
+          };
+        }
+        const printerModel = String(settings.printer_model || ''), printerSettingsId = String(settings.printer_settings_id || '');
+        const nozzleArr = Array.isArray(settings.nozzle_diameter) ? settings.nozzle_diameter : [settings.nozzle_diameter ?? '0.4'];
+        const filamentColors = Array.isArray(settings.filament_colour) ? settings.filament_colour : settings.filament_colour ? [settings.filament_colour] : ['#38bdf8'];
+        const filamentTypes = Array.isArray(settings.filament_type) ? settings.filament_type : settings.filament_type ? [settings.filament_type] : ['PLA'];
+        const slots = filamentTypes.map((type, idx) => ({
+          slot: idx + 1, type: String(type || 'PLA'), color: String(filamentColors[idx] || '#94a3b8'),
+          nozzleTemp: Array.isArray(settings.nozzle_temperature) ? settings.nozzle_temperature[idx] : settings.nozzle_temperature,
+        }));
+        const hasMultipleColors = slots.length > 1 || modelMeta.extrudersUsed.length > 1 || (sliceInfo && sliceInfo.filaments && sliceInfo.filaments.length > 1);
+        const isA1Mini = /a1\s*mini/i.test(printerModel) || /a1\s*mini/i.test(printerSettingsId);
+        return {
+          filename, zip, settings, modelMeta, sliceInfo, thumbnailUrl, gcodeEntries, geometry,
+          printer: {
+            printerModel: printerModel || 'No especificado', printerSettingsId: printerSettingsId || 'No especificado',
+            printSettingsId: String(settings.print_settings_id || settings.name || 'Desconocido'),
+            nozzleDiameter: Number(nozzleArr[0]) || 0.4, currBedType: String(settings.curr_bed_type || 'No especificado'), isA1Mini,
+          },
+          filaments: slots, hasMultipleColors,
+        };
+      }
+      function computeLearnedAdjustments(printLogs = []) {
+        const counts = { ok: 0, bmcu_load: 0, bmcu_retract: 0, supports_stuck: 0, stringing: 0, bed_detach: 0, bad_seam: 0, overhang_droop: 0 };
+        for (const e of printLogs) for (const o of (Array.isArray(e.outcomes) ? e.outcomes : e.outcome ? [e.outcome] : [])) if (o in counts) counts[o]++;
+        const activeRules = [], overrides = {}, filamentOverrides = {};
+        if (counts.supports_stuck > 0) {
+          const zTop = Number((0.24 + Math.min(0.04, counts.supports_stuck * 0.02)).toFixed(2));
+          overrides.support_top_z_distance = String(zTop); overrides.support_interface_spacing = '0.5'; overrides.support_object_xy_distance = '0.55';
+          activeRules.push({ id: 'learned_supports', trigger: `${counts.supports_stuck} soportes pegados`, effect: `Z sup. ${zTop} mm e interfaz 0.5 mm` });
+        }
+        if (counts.bmcu_retract > 0 || counts.bmcu_load > 0) {
+          const tot = counts.bmcu_retract + counts.bmcu_load;
+          overrides.prime_tower_brim_width = '6'; overrides.prime_tower_width = '40'; overrides.flush_into_support = '1';
+          filamentOverrides.nozzle_temperature = '210'; filamentOverrides.filament_max_volumetric_speed = '14';
+          activeRules.push({ id: 'learned_bmcu', trigger: `${tot} traba(s) BMCU`, effect: 'Temp 210 °C, flujo 14 mm³/s y brim torre 6 mm' });
+        }
+        if (counts.stringing > 0) {
+          overrides.reduce_crossing_wall = '1'; overrides.timelapse_type = '0';
+          filamentOverrides.nozzle_temperature = String(Math.min(Number(filamentOverrides.nozzle_temperature || 210), 208));
+          activeRules.push({ id: 'learned_stringing', trigger: `${counts.stringing} stringing`, effect: 'Temp 208 °C y evitar cruzar paredes ON' });
+        }
+        if (counts.bed_detach > 0) {
+          overrides.brim_type = 'outer_only'; overrides.brim_width = '8'; overrides.brim_object_gap = '0.15';
+          overrides.initial_layer_speed = '35'; overrides.default_acceleration = '4500';
+          filamentOverrides.textured_plate_temp_initial_layer = '65';
+          activeRules.push({ id: 'learned_detach', trigger: `${counts.bed_detach} despegue/golpe`, effect: 'Brim exterior 8 mm y acel. 4500' });
+        }
+        if (counts.bad_seam > 0) {
+          overrides.seam_position = 'back'; overrides.seam_placement_away_from_overhangs = '1'; overrides.precise_outer_wall = '1';
+          activeRules.push({ id: 'learned_seam', trigger: `${counts.bad_seam} costura visible`, effect: 'Costura Atrás + Pared ext. precisa' });
+        }
+        if (counts.overhang_droop > 0) {
+          overrides.outer_wall_speed = '80'; overrides.overhang_2_4_speed = '35'; overrides.overhang_3_4_speed = '20'; overrides.overhang_4_4_speed = '10';
+          activeRules.push({ id: 'learned_overhang', trigger: `${counts.overhang_droop} voladizos caídos`, effect: 'Velocidad de voladizos reducida' });
+        }
+        return { counts, activeRules, overrides, filamentOverrides, totalLogs: printLogs.length };
+      }
+      function getScalar(s, k) { const v = s[k]; if (v === undefined || v === null) return undefined; return Array.isArray(v) ? (v[0] !== undefined ? String(v[0]) : undefined) : String(v); }
+      function numVal(v) { if (v === undefined || v === null || v === '') return NaN; const n = Number(String(v).replace('%', '').trim()); return Number.isFinite(n) ? n : NaN; }
+      function auditProject(parsed, goalProfileId = 'estandar', printLogs = [], material = 'PLA') {
+        const profile = PROFILES[goalProfileId] || PROFILES.estandar, learned = computeLearnedAdjustments(printLogs);
+        const s = parsed.settings, geom = parsed.geometry;
+        const targetProcess = { ...profile.targets }, targetFilament = { ...profile.filamentTargets };
+        if (material === 'PLA+') {
+          targetFilament.nozzle_temperature = String(Math.max(Number(targetFilament.nozzle_temperature), 218));
+          targetFilament.nozzle_temperature_initial_layer = String(Math.max(Number(targetFilament.nozzle_temperature_initial_layer), 222));
+        }
+        if (geom && geom.isTallSlender) { targetProcess.brim_type = 'outer_only'; targetProcess.brim_width = '7'; targetProcess.default_acceleration = '4500'; targetProcess.outer_wall_acceleration = '2500'; }
+        Object.assign(targetProcess, learned.overrides); Object.assign(targetFilament, learned.filamentOverrides);
+        if (profile.id === 'estetico' && learned.counts.supports_stuck === 0) targetProcess.support_top_z_distance = '0.20';
+
+        const findings = [];
+        const addFinding = (item) => findings.push({
+          id: item.id, tab: item.tab, label: item.label, key: item.key, section: item.section || 'process',
+          current: item.current === undefined || item.current === '' ? '(no definido)' : String(item.current),
+          recommended: String(item.recommended), severity: item.severity, patchable: Boolean(item.patchable),
+          applyByDefault: item.applyByDefault !== undefined ? item.applyByDefault : item.severity !== 'ok',
+          reason: item.reason, learnedReason: item.learnedReason || null,
+        });
+        const lTrig = (k) => (learned.overrides[k] || learned.filamentOverrides[k]) ? learned.activeRules.map((r) => r.trigger).join(' · ') : null;
+
+        if (!parsed.printer.isA1Mini) addFinding({ id: 'printer_mismatch', tab: 'bmcu_impresora', label: 'Impresora destino del .3mf', key: 'printer_model / printer_settings_id', section: 'advisory', current: `${parsed.printer.printerModel} (${parsed.printer.printerSettingsId})`, recommended: 'Bambu Lab A1 mini 0.4 nozzle (Transferir en Bambu Studio)', severity: 'critical', patchable: false, applyByDefault: false, reason: 'El proyecto viene para otra impresora. Al abrir el .3mf corregido elegí A1 mini 0.4 nozzle y tocá Transferir.' });
+        else addFinding({ id: 'printer_ok', tab: 'bmcu_impresora', label: 'Impresora destino', key: 'printer_settings_id', section: 'advisory', current: parsed.printer.printerSettingsId, recommended: 'Bambu Lab A1 mini 0.4 nozzle', severity: 'ok', patchable: false, applyByDefault: false, reason: 'Apunta correctamente a Bambu Lab A1 mini.' });
+        if (geom && geom.exceedsBed) addFinding({ id: 'bed_size_exceeded', tab: 'bmcu_impresora', label: 'Volumen vs cama A1 mini', key: '3dmodel.model', section: 'advisory', current: `${geom.widthX}×${geom.depthY}×${geom.heightZ} mm`, recommended: 'Máx 180×180×180 mm', severity: 'critical', patchable: false, applyByDefault: false, reason: 'Supera la cama de la A1 mini.' });
+        else if (geom) addFinding({ id: 'bed_size_ok', tab: 'bmcu_impresora', label: 'Dimensiones en cama', key: '3dmodel.model', section: 'advisory', current: `${geom.widthX}×${geom.depthY}×${geom.heightZ} mm`, recommended: 'Dentro de 180×180×180 mm', severity: 'ok', patchable: false, applyByDefault: false, reason: `Relación altura/base ${geom.aspectRatio}x.` });
+        if (Math.abs(parsed.printer.nozzleDiameter - 0.4) > 0.01) addFinding({ id: 'nozzle_mismatch', tab: 'bmcu_impresora', label: 'Boquilla', key: 'nozzle_diameter', section: 'advisory', current: `${parsed.printer.nozzleDiameter} mm`, recommended: '0.4 mm', severity: 'critical', patchable: false, applyByDefault: false, reason: 'Perfil optimizado para 0.4 mm.' });
+
+        const currBed = parsed.printer.currBedType;
+        addFinding({ id: 'curr_bed_type', tab: 'bmcu_impresora', label: 'Tipo de placa', key: 'curr_bed_type', section: 'process', current: currBed, recommended: A1_MINI_LIMITS.bedType, severity: currBed === A1_MINI_LIMITS.bedType ? 'ok' : 'warning', patchable: currBed !== A1_MINI_LIMITS.bedType, reason: 'Tu A1 mini usa placa PEI texturizada.' });
+        const bedTemp = numVal(getScalar(s, 'textured_plate_temp')), tBed = targetFilament.textured_plate_temp, bedBad = !Number.isFinite(bedTemp) || bedTemp < 55 || bedTemp > 68;
+        addFinding({ id: 'textured_plate_temp', tab: 'bmcu_impresora', label: 'Temperatura placa PEI', key: 'textured_plate_temp', section: 'filament', current: Number.isFinite(bedTemp) ? `${bedTemp} °C` : undefined, recommended: tBed, severity: bedBad ? 'warning' : 'ok', patchable: bedBad || String(bedTemp) !== tBed, applyByDefault: bedBad, reason: '65 °C en PEI texturizada da mejor agarre sin levantar esquinas.', learnedReason: lTrig('textured_plate_temp_initial_layer') });
+        const nozT = numVal(getScalar(s, 'nozzle_temperature')), tNoz = targetFilament.nozzle_temperature, nozHot = Number.isFinite(nozT) && nozT > 228, nozCold = Number.isFinite(nozT) && nozT < 195;
+        addFinding({ id: 'nozzle_temperature', tab: 'bmcu_impresora', label: 'Temp. boquilla PLA', key: 'nozzle_temperature', section: 'filament', current: Number.isFinite(nozT) ? `${nozT} °C` : undefined, recommended: tNoz, severity: nozHot || nozCold ? 'warning' : Number(nozT) !== Number(tNoz) ? 'info' : 'ok', patchable: String(nozT) !== tNoz, applyByDefault: nozHot || nozCold || Boolean(learned.filamentOverrides.nozzle_temperature), reason: 'Temperaturas >228 °C forman puntas gruesas en cortes y traban el BMCU.', learnedReason: lTrig('nozzle_temperature') });
+        const volS = numVal(getScalar(s, 'filament_max_volumetric_speed')), tVol = targetFilament.filament_max_volumetric_speed, volHigh = Number.isFinite(volS) && volS > 18;
+        addFinding({ id: 'filament_max_volumetric_speed', tab: 'bmcu_impresora', label: 'Flujo volumétrico máx.', key: 'filament_max_volumetric_speed', section: 'filament', current: Number.isFinite(volS) ? `${volS} mm³/s` : undefined, recommended: tVol, severity: volHigh ? 'warning' : Number(volS) !== Number(tVol) ? 'info' : 'ok', patchable: String(volS) !== tVol, applyByDefault: volHigh || Boolean(learned.filamentOverrides.filament_max_volumetric_speed), reason: 'Contener a 15–16 mm³/s evita subextrusión y sobrepresión en PLA estándar.', learnedReason: lTrig('filament_max_volumetric_speed') });
+        const badFil = parsed.filaments.filter((f) => /tpu|cf|gf|pa|pc/i.test(f.type));
+        if (badFil.length) addFinding({ id: 'bmcu_material_warning', tab: 'bmcu_impresora', label: 'Material vs BMCU', key: 'filament_type', section: 'advisory', current: badFil.map((f) => `${f.type}`).join(', '), recommended: 'Carrete externo directo', severity: 'critical', patchable: false, applyByDefault: false, reason: 'TPU o fibras se traban en el BMCU.' });
+        if (parsed.hasMultipleColors || goalProfileId === 'bmcu_multicolor') addFinding({ id: 'bmcu_retraction_check', tab: 'bmcu_impresora', label: 'BMCU: Retracción y splitter', key: 'enable_long_retraction_when_cut', section: 'advisory', current: getScalar(s, 'enable_long_retraction_when_cut') === '1' ? 'Activado' : 'Por defecto', recommended: 'Buffer calibrado + 9.5 cm desde splitter', severity: 'info', patchable: false, applyByDefault: false, reason: 'En BMCU 370C el largo de retracción se controla desde la salida del splitter.' });
+
+        // Calidad
+        const curLH = getScalar(s, 'layer_height'), lhNum = numVal(curLH);
+        addFinding({ id: 'layer_height', tab: 'calidad', label: 'Altura de capa', key: 'layer_height', current: curLH, recommended: targetProcess.layer_height, severity: !Number.isFinite(lhNum) || lhNum > 0.28 || lhNum < 0.08 ? 'warning' : Number(curLH) !== Number(targetProcess.layer_height) ? 'info' : 'ok', patchable: String(curLH) !== targetProcess.layer_height, applyByDefault: Number(curLH) !== Number(targetProcess.layer_height), reason: `Ajustado al perfil "${profile.name}".` });
+        const curInitLH = getScalar(s, 'initial_layer_print_height');
+        addFinding({ id: 'initial_layer_print_height', tab: 'calidad', label: 'Altura 1ra capa', key: 'initial_layer_print_height', current: curInitLH, recommended: targetProcess.initial_layer_print_height, severity: Number(curInitLH) < 0.18 || Number(curInitLH) > 0.26 ? 'warning' : 'ok', patchable: String(curInitLH) !== targetProcess.initial_layer_print_height, applyByDefault: Number(curInitLH) !== Number(targetProcess.initial_layer_print_height), reason: '0.20 mm es óptimo en placa PEI.' });
+        const curInitLW = getScalar(s, 'initial_layer_line_width');
+        addFinding({ id: 'initial_layer_line_width', tab: 'calidad', label: 'Ancho línea 1ra capa', key: 'initial_layer_line_width', current: curInitLW, recommended: targetProcess.initial_layer_line_width, severity: Number(curInitLW) < 0.44 ? 'warning' : 'ok', patchable: String(curInitLW) !== targetProcess.initial_layer_line_width, applyByDefault: Number(curInitLW) < 0.48, reason: '0.50 mm da mejor mordida inicial.' });
+        const curSeam = getScalar(s, 'seam_position'), seamBad = curSeam === 'random' || curSeam === 'nearest';
+        addFinding({ id: 'seam_position', tab: 'calidad', label: 'Posición costura', key: 'seam_position', current: curSeam, recommended: targetProcess.seam_position, severity: seamBad ? 'warning' : curSeam !== targetProcess.seam_position ? 'info' : 'ok', patchable: curSeam !== targetProcess.seam_position, applyByDefault: seamBad || Boolean(learned.overrides.seam_position), reason: 'Evita puntos aleatorios en las caras visibles.', learnedReason: lTrig('seam_position') });
+        const curWG = getScalar(s, 'wall_generator');
+        addFinding({ id: 'wall_generator', tab: 'calidad', label: 'Generador de paredes', key: 'wall_generator', current: curWG, recommended: targetProcess.wall_generator, severity: curWG !== targetProcess.wall_generator ? 'info' : 'ok', patchable: curWG !== targetProcess.wall_generator, applyByDefault: goalProfileId === 'estetico' && curWG !== 'arachne', reason: 'Arachne mejora detalle fino; Classic mantiene tolerancias.' });
+        const curPW = getScalar(s, 'precise_outer_wall');
+        addFinding({ id: 'precise_outer_wall', tab: 'calidad', label: 'Pared exterior precisa', key: 'precise_outer_wall', current: curPW, recommended: targetProcess.precise_outer_wall, severity: curPW !== '1' ? 'info' : 'ok', patchable: curPW !== '1', applyByDefault: curPW !== '1', reason: 'Mejora terminación externa y encastres.', learnedReason: lTrig('precise_outer_wall') });
+        const curEl = getScalar(s, 'elefant_foot_compensation');
+        addFinding({ id: 'elefant_foot_compensation', tab: 'calidad', label: 'Comp. pata de elefante', key: 'elefant_foot_compensation', current: curEl, recommended: targetProcess.elefant_foot_compensation, severity: Number(curEl) === 0 ? 'warning' : 'ok', patchable: String(curEl) !== targetProcess.elefant_foot_compensation, applyByDefault: Number(curEl) === 0 || !curEl, reason: '0.15 mm evita rebaba inferior.' });
+        const curRC = getScalar(s, 'reduce_crossing_wall');
+        addFinding({ id: 'reduce_crossing_wall', tab: 'calidad', label: 'Evitar cruzar paredes', key: 'reduce_crossing_wall', current: curRC, recommended: '1', severity: curRC !== '1' ? 'warning' : 'ok', patchable: curRC !== '1', applyByDefault: curRC !== '1', reason: 'Reduce hilos (stringing) y marcas en viajes.', learnedReason: lTrig('reduce_crossing_wall') });
+
+        // Fuerza
+        const curIP = getScalar(s, 'sparse_infill_pattern'), isCross = CROSSING_INFILL_PATTERNS.has(String(curIP || '').toLowerCase());
+        addFinding({ id: 'sparse_infill_pattern', tab: 'fuerza', label: 'Patrón relleno disperso', key: 'sparse_infill_pattern', current: curIP, recommended: targetProcess.sparse_infill_pattern, severity: isCross ? 'critical' : curIP === targetProcess.sparse_infill_pattern ? 'ok' : 'info', patchable: curIP !== targetProcess.sparse_infill_pattern, applyByDefault: isCross, reason: isCross ? `"${curIP}" cruza líneas y puede golpear/despegar la pieza. "gyroid" nunca se cruza.` : 'Relleno seguro sin cruces.' });
+        for (const ov of parsed.modelMeta.objectOverrides) if (ov.key === 'sparse_infill_pattern' && CROSSING_INFILL_PATTERNS.has(ov.value.toLowerCase())) addFinding({ id: `obj_${ov.objectId}`, tab: 'fuerza', label: `Override objeto: ${ov.objectName}`, key: 'model_settings.config', section: 'advisory', current: ov.value, recommended: 'gyroid en Bambu Studio', severity: 'critical', patchable: false, applyByDefault: false, reason: 'Este objeto anula el patrón global.' });
+        const curW = numVal(getScalar(s, 'wall_loops')), tgtW = Number(targetProcess.wall_loops);
+        addFinding({ id: 'wall_loops', tab: 'fuerza', label: 'Bucles de pared', key: 'wall_loops', current: Number.isFinite(curW) ? String(curW) : undefined, recommended: String(tgtW), severity: !Number.isFinite(curW) || curW < 2 ? 'critical' : curW < tgtW ? 'warning' : 'ok', patchable: curW !== tgtW, applyByDefault: !Number.isFinite(curW) || curW < tgtW, reason: 'Mínimo 3 paredes (4 para estructural).' });
+        const curDen = getScalar(s, 'sparse_infill_density'), denN = numVal(curDen), denBad = !Number.isFinite(denN) || denN < 10 || (goalProfileId !== 'funcional' && denN > 45);
+        addFinding({ id: 'sparse_infill_density', tab: 'fuerza', label: 'Densidad relleno', key: 'sparse_infill_density', current: curDen, recommended: targetProcess.sparse_infill_density, severity: denBad ? 'warning' : 'ok', patchable: curDen !== targetProcess.sparse_infill_density, applyByDefault: denBad || (goalProfileId === 'funcional' && denN < 25), reason: '15% general, 25% funcional.' });
+        const curTop = numVal(getScalar(s, 'top_shell_layers')), tgtTop = Number(targetProcess.top_shell_layers);
+        addFinding({ id: 'top_shell_layers', tab: 'fuerza', label: 'Capas carcasa superior', key: 'top_shell_layers', current: Number.isFinite(curTop) ? String(curTop) : undefined, recommended: String(tgtTop), severity: !Number.isFinite(curTop) || curTop < 3 ? 'warning' : curTop < tgtTop ? 'info' : 'ok', patchable: curTop !== tgtTop, applyByDefault: !Number.isFinite(curTop) || curTop < tgtTop, reason: 'Evita huecos o marcas del relleno en tapas.' });
+        const curBot = numVal(getScalar(s, 'bottom_shell_layers'));
+        addFinding({ id: 'bottom_shell_layers', tab: 'fuerza', label: 'Capas carcasa inferior', key: 'bottom_shell_layers', current: Number.isFinite(curBot) ? String(curBot) : undefined, recommended: targetProcess.bottom_shell_layers, severity: !Number.isFinite(curBot) || curBot < 3 ? 'warning' : 'ok', patchable: String(curBot) !== targetProcess.bottom_shell_layers, applyByDefault: !Number.isFinite(curBot) || curBot < 3, reason: 'Mínimo 3 capas inferiores.' });
+        const curTP = getScalar(s, 'top_surface_pattern');
+        addFinding({ id: 'top_surface_pattern', tab: 'fuerza', label: 'Patrón tapa superior', key: 'top_surface_pattern', current: curTP, recommended: 'monotonicline', severity: curTP !== 'monotonicline' ? 'info' : 'ok', patchable: curTP !== 'monotonicline', applyByDefault: curTP !== 'monotonicline', reason: 'Superficie superior pareja.' });
+
+        // Velocidad
+        const curIS = numVal(getScalar(s, 'initial_layer_speed')), tgtIS = Number(targetProcess.initial_layer_speed);
+        addFinding({ id: 'initial_layer_speed', tab: 'velocidad', label: 'Vel. primera capa', key: 'initial_layer_speed', current: Number.isFinite(curIS) ? `${curIS} mm/s` : undefined, recommended: String(tgtIS), severity: curIS > 55 ? 'warning' : curIS !== tgtIS ? 'info' : 'ok', patchable: String(curIS) !== String(tgtIS), applyByDefault: curIS > 55 || Boolean(learned.overrides.initial_layer_speed), reason: '35–45 mm/s maximiza agarre.', learnedReason: lTrig('initial_layer_speed') });
+        const curIIS = numVal(getScalar(s, 'initial_layer_infill_speed')), tgtIIS = Number(targetProcess.initial_layer_infill_speed);
+        addFinding({ id: 'initial_layer_infill_speed', tab: 'velocidad', label: 'Vel. relleno 1ra capa', key: 'initial_layer_infill_speed', current: Number.isFinite(curIIS) ? `${curIIS} mm/s` : undefined, recommended: String(tgtIIS), severity: curIIS > 105 ? 'warning' : 'ok', patchable: String(curIIS) !== String(tgtIIS), applyByDefault: curIIS > 105, reason: 'Evita arrastrar líneas base.' });
+        const curOS = numVal(getScalar(s, 'outer_wall_speed')), tgtOS = Number(targetProcess.outer_wall_speed);
+        addFinding({ id: 'outer_wall_speed', tab: 'velocidad', label: 'Vel. pared exterior', key: 'outer_wall_speed', current: Number.isFinite(curOS) ? `${curOS} mm/s` : undefined, recommended: String(tgtOS), severity: curOS > 160 ? 'warning' : curOS > tgtOS ? 'info' : 'ok', patchable: String(curOS) !== String(tgtOS), applyByDefault: curOS > 160 || (goalProfileId === 'estetico' && curOS > 90) || Boolean(learned.overrides.outer_wall_speed), reason: 'Elimina vibraciones y cambios de brillo.', learnedReason: lTrig('outer_wall_speed') });
+        const curInS = numVal(getScalar(s, 'inner_wall_speed')), tgtInS = Number(targetProcess.inner_wall_speed);
+        addFinding({ id: 'inner_wall_speed', tab: 'velocidad', label: 'Vel. pared interior', key: 'inner_wall_speed', current: Number.isFinite(curInS) ? `${curInS} mm/s` : undefined, recommended: String(tgtInS), severity: curInS > 260 ? 'warning' : 'ok', patchable: String(curInS) !== String(tgtInS), applyByDefault: curInS > 260, reason: 'Cuida vibración en eje Y móvil.' });
+        const curDA = numVal(getScalar(s, 'default_acceleration')), tgtDA = Number(targetProcess.default_acceleration), accHigh = Number.isFinite(curDA) && curDA > (geom?.isTallSlender ? 5500 : 8000);
+        addFinding({ id: 'default_acceleration', tab: 'velocidad', label: 'Aceleración general', key: 'default_acceleration', current: Number.isFinite(curDA) ? `${curDA} mm/s²` : undefined, recommended: String(tgtDA), severity: accHigh ? 'warning' : Number(curDA) > tgtDA ? 'info' : 'ok', patchable: String(curDA) !== String(tgtDA), applyByDefault: accHigh || Boolean(geom?.isTallSlender) || Boolean(learned.overrides.default_acceleration), reason: 'Estabilidad en cama móvil bed-slinger.', learnedReason: lTrig('default_acceleration') });
+        const curOA = numVal(getScalar(s, 'outer_wall_acceleration')), tgtOA = Number(targetProcess.outer_wall_acceleration);
+        addFinding({ id: 'outer_wall_acceleration', tab: 'velocidad', label: 'Aceleración pared ext.', key: 'outer_wall_acceleration', current: Number.isFinite(curOA) ? `${curOA} mm/s²` : undefined, recommended: String(tgtOA), severity: curOA > 4500 ? 'warning' : 'ok', patchable: String(curOA) !== String(tgtOA), applyByDefault: curOA > 4500 || Boolean(geom?.isTallSlender), reason: 'Evita ringing en esquinas.' });
+        const curOv = getScalar(s, 'enable_overhang_speed');
+        addFinding({ id: 'enable_overhang_speed', tab: 'velocidad', label: 'Desacelerar voladizos', key: 'enable_overhang_speed', current: curOv, recommended: '1', severity: curOv !== '1' ? 'warning' : 'ok', patchable: curOv !== '1', applyByDefault: curOv !== '1', reason: 'Permite enfriar voladizos antes de curvarse.' });
+
+        // Soporte
+        const supOn = getScalar(s, 'enable_support') === '1';
+        addFinding({ id: 'enable_support', tab: 'soporte', label: 'Estado soportes', key: 'enable_support', current: supOn ? '1 (Activados)' : '0 (Desactivados)', recommended: supOn ? '1' : '0', severity: 'ok', patchable: false, applyByDefault: false, reason: supOn ? 'Revisá distancia Z e interfaz abajo.' : 'Dejamos valores seguros listos por si activás soportes.' });
+        const curST = getScalar(s, 'support_type');
+        addFinding({ id: 'support_type', tab: 'soporte', label: 'Tipo soporte', key: 'support_type', current: curST, recommended: targetProcess.support_type, severity: supOn && curST === 'normal(auto)' && goalProfileId !== 'funcional' ? 'warning' : 'info', patchable: curST !== targetProcess.support_type, applyByDefault: supOn && curST !== targetProcess.support_type && goalProfileId !== 'funcional', reason: 'Árbol orgánico sale limpio y rodea detalles.' });
+        const curSZ = numVal(getScalar(s, 'support_top_z_distance')), tgtSZ = Number(targetProcess.support_top_z_distance), szTight = Number.isFinite(curSZ) && curSZ <= Number(targetProcess.layer_height || 0.2);
+        addFinding({ id: 'support_top_z_distance', tab: 'soporte', label: 'Distancia Z superior', key: 'support_top_z_distance', current: Number.isFinite(curSZ) ? `${curSZ} mm` : undefined, recommended: String(tgtSZ), severity: supOn && szTight ? 'critical' : szTight ? 'warning' : Number(curSZ) !== tgtSZ ? 'info' : 'ok', patchable: String(curSZ) !== String(tgtSZ), applyByDefault: szTight || (supOn && Number(curSZ) !== tgtSZ) || Boolean(learned.overrides.support_top_z_distance), reason: 'Evita que el soporte se suelde al modelo.', learnedReason: lTrig('support_top_z_distance') });
+        const curISp = numVal(getScalar(s, 'support_interface_spacing')), tgtISp = Number(targetProcess.support_interface_spacing), ifZero = Number.isFinite(curISp) && curISp < 0.25;
+        addFinding({ id: 'support_interface_spacing', tab: 'soporte', label: 'Espaciado interfaz', key: 'support_interface_spacing', current: Number.isFinite(curISp) ? `${curISp} mm` : undefined, recommended: String(tgtISp), severity: supOn && ifZero ? 'critical' : ifZero ? 'warning' : 'ok', patchable: String(curISp) !== String(tgtISp), applyByDefault: ifZero || (supOn && String(curISp) !== String(tgtISp)) || Boolean(learned.overrides.support_interface_spacing), reason: '0 mm fusiona el soporte con mismo filamento PLA.', learnedReason: lTrig('support_interface_spacing') });
+        const curIL = getScalar(s, 'support_interface_top_layers');
+        addFinding({ id: 'support_interface_top_layers', tab: 'soporte', label: 'Capas interfaz sup.', key: 'support_interface_top_layers', current: curIL, recommended: targetProcess.support_interface_top_layers, severity: curIL === '0' ? 'warning' : 'ok', patchable: curIL !== targetProcess.support_interface_top_layers, applyByDefault: supOn && curIL !== targetProcess.support_interface_top_layers, reason: '2 capas sostienen sin colgar hilos.' });
+        const curXY = numVal(getScalar(s, 'support_object_xy_distance')), tgtXY = Number(targetProcess.support_object_xy_distance);
+        addFinding({ id: 'support_object_xy_distance', tab: 'soporte', label: 'Distancia XY', key: 'support_object_xy_distance', current: Number.isFinite(curXY) ? `${curXY} mm` : undefined, recommended: String(tgtXY), severity: Number.isFinite(curXY) && curXY < 0.4 ? 'warning' : 'ok', patchable: String(curXY) !== String(tgtXY), applyByDefault: (Number.isFinite(curXY) && curXY < 0.4) || Boolean(learned.overrides.support_object_xy_distance), reason: 'Evita pegado lateral en paredes.', learnedReason: lTrig('support_object_xy_distance') });
+        const curRSO = getScalar(s, 'support_remove_small_overhang');
+        addFinding({ id: 'support_remove_small_overhang', tab: 'soporte', label: 'No omitir voladizos chicos', key: 'support_remove_small_overhang', current: curRSO, recommended: '0', severity: supOn && curRSO === '1' ? 'warning' : 'ok', patchable: curRSO !== '0', applyByDefault: supOn && curRSO === '1', reason: 'Evita que el slicer ignore puntas críticas.' });
+        const curTB = numVal(getScalar(s, 'tree_support_brim_width')), tgtTB = Number(targetProcess.tree_support_brim_width);
+        addFinding({ id: 'tree_support_brim_width', tab: 'soporte', label: 'Brim soporte árbol', key: 'tree_support_brim_width', current: Number.isFinite(curTB) ? `${curTB} mm` : undefined, recommended: String(tgtTB), severity: supOn && (!Number.isFinite(curTB) || curTB < 4) ? 'warning' : 'ok', patchable: String(curTB) !== String(tgtTB), applyByDefault: supOn && (!Number.isFinite(curTB) || curTB < 4), reason: 'Fija los troncos a la placa PEI.' });
+
+        // Otros
+        const curBT = getScalar(s, 'brim_type'), curBW = numVal(getScalar(s, 'brim_width')), needsBrim = Boolean(geom?.isTallSlender) || learned.counts.bed_detach > 0;
+        addFinding({ id: 'brim_type', tab: 'otros', label: 'Tipo de Brim', key: 'brim_type', current: curBT, recommended: needsBrim ? 'outer_only' : (targetProcess.brim_type || curBT || 'auto_brim'), severity: needsBrim && (curBT === 'no_brim' || curBT === 'auto_brim') ? 'warning' : 'ok', patchable: needsBrim ? curBT !== 'outer_only' : false, applyByDefault: needsBrim && curBT !== 'outer_only', reason: needsBrim ? 'Pieza alta o historial de despegue: brim exterior obligatorio.' : 'Base estable.', learnedReason: lTrig('brim_type') });
+        if (needsBrim || Number(curBW) < 5) addFinding({ id: 'brim_width', tab: 'otros', label: 'Ancho de Brim', key: 'brim_width', current: Number.isFinite(curBW) ? `${curBW} mm` : undefined, recommended: String(targetProcess.brim_width || (needsBrim ? '7' : '5')), severity: needsBrim && (!Number.isFinite(curBW) || curBW < 6) ? 'warning' : 'info', patchable: String(curBW) !== String(targetProcess.brim_width || (needsBrim ? '7' : '5')), applyByDefault: needsBrim && (!Number.isFinite(curBW) || curBW < 6), reason: '6–8 mm asegura anclaje.', learnedReason: lTrig('brim_width') });
+        const curBG = numVal(getScalar(s, 'brim_object_gap'));
+        addFinding({ id: 'brim_object_gap', tab: 'otros', label: 'Separación Brim-Objeto', key: 'brim_object_gap', current: Number.isFinite(curBG) ? `${curBG} mm` : undefined, recommended: '0.15', severity: Number(curBG) === 0 ? 'info' : 'ok', patchable: String(curBG) !== '0.15', applyByDefault: Number(curBG) === 0, reason: '0.15 mm facilita despegar el brim.' });
+        const curTL = getScalar(s, 'timelapse_type');
+        addFinding({ id: 'timelapse_type', tab: 'otros', label: 'Modo Timelapse', key: 'timelapse_type', current: curTL === '1' ? '1 (Smooth)' : curTL, recommended: '0', severity: curTL === '1' ? 'warning' : 'ok', patchable: curTL !== '0', applyByDefault: curTL === '1' || Boolean(learned.overrides.timelapse_type), reason: 'Timelapse Smooth provoca hilos.', learnedReason: lTrig('timelapse_type') });
+        if (getScalar(s, 'print_sequence') === 'by object' && parsed.modelMeta.objects.length > 1) addFinding({ id: 'print_sequence', tab: 'otros', label: 'Secuencia', key: 'print_sequence', current: 'by object', recommended: 'by layer', severity: 'warning', patchable: true, applyByDefault: true, reason: 'Riesgo de colisión en cama 180×180.' });
+        if (parsed.hasMultipleColors || goalProfileId === 'bmcu_multicolor') {
+          const curPT = getScalar(s, 'enable_prime_tower'), curPTB = numVal(getScalar(s, 'prime_tower_brim_width')), tgtPTB = Number(targetProcess.prime_tower_brim_width);
+          addFinding({ id: 'enable_prime_tower', tab: 'otros', label: 'Torre de purga (BMCU)', key: 'enable_prime_tower', current: curPT, recommended: '1', severity: curPT !== '1' ? 'critical' : 'ok', patchable: curPT !== '1', applyByDefault: curPT !== '1', reason: 'Estabiliza la boquilla tras cambiar filamento.' });
+          addFinding({ id: 'prime_tower_brim_width', tab: 'otros', label: 'Brim torre de purga', key: 'prime_tower_brim_width', current: Number.isFinite(curPTB) ? `${curPTB} mm` : undefined, recommended: String(tgtPTB), severity: !Number.isFinite(curPTB) || curPTB < 5 ? 'warning' : 'ok', patchable: String(curPTB) !== String(tgtPTB), applyByDefault: !Number.isFinite(curPTB) || curPTB < 5 || Boolean(learned.overrides.prime_tower_brim_width), reason: 'Evita que caiga la torre durante cambios.', learnedReason: lTrig('prime_tower_brim_width') });
+          const curFS = getScalar(s, 'flush_into_support');
+          addFinding({ id: 'flush_into_support', tab: 'otros', label: 'Purgar en soportes', key: 'flush_into_support', current: curFS, recommended: '1', severity: curFS !== '1' ? 'info' : 'ok', patchable: curFS !== '1', applyByDefault: curFS !== '1', reason: 'Reduce desperdicio del BMCU.' });
+          if (targetProcess.flush_into_infill === '1') {
+            const curFI = getScalar(s, 'flush_into_infill');
+            addFinding({ id: 'flush_into_infill', tab: 'otros', label: 'Purgar en relleno', key: 'flush_into_infill', current: curFI, recommended: '1', severity: curFI !== '1' ? 'info' : 'ok', patchable: curFI !== '1', applyByDefault: curFI !== '1', reason: 'Ahorra filamento en cambios.' });
+          }
+        }
+
+        let critical = 0, warning = 0, info = 0, ok = 0;
+        const tabSummary = {}; for (const t of TAB_META) tabSummary[t.id] = { critical: 0, warning: 0, info: 0, ok: 0, total: 0 };
+        for (const f of findings) {
+          if (f.severity === 'critical') critical++; else if (f.severity === 'warning') warning++; else if (f.severity === 'info') info++; else ok++;
+          if (tabSummary[f.tab]) { tabSummary[f.tab][f.severity]++; tabSummary[f.tab].total++; }
+        }
+        return { profile, material, learned, findings, tabSummary, counts: { critical, warning, info, ok }, healthScore: Math.max(12, Math.min(100, 100 - critical * 18 - warning * 7 - info * 2)) };
+      }
+      function mergeList(str, add) { const s = new Set(str ? String(str).split(';').filter(Boolean) : []); for (const k of add) if (k) s.add(k); return Array.from(s).join(';'); }
+      async function patchBambu3mf(parsed, selectedFixes) {
+        const newS = JSON.parse(JSON.stringify(parsed.settings)), pProc = [], pFil = [], slots = Math.max(1, Array.isArray(newS.filament_type) ? newS.filament_type.length : 1);
+        for (const fix of selectedFixes) {
+          if (!fix.patchable) continue;
+          if (fix.section === 'filament') {
+            const val = String(fix.recommended);
+            newS[fix.key] = Array.isArray(newS[fix.key]) ? newS[fix.key].map(() => val) : Array.from({ length: slots }, () => val);
+            if (fix.key === 'nozzle_temperature') { const iv = String(Math.min(225, Number(val) + 5)); newS.nozzle_temperature_initial_layer = Array.from({ length: slots }, () => iv); pFil.push('nozzle_temperature_initial_layer'); }
+            if (fix.key === 'textured_plate_temp') { newS.textured_plate_temp_initial_layer = Array.from({ length: slots }, () => val); pFil.push('textured_plate_temp_initial_layer'); }
+            pFil.push(fix.key);
+          } else if (fix.section === 'process') {
+            newS[fix.key] = String(fix.recommended); pProc.push(fix.key);
+            if (fix.key === 'support_type' && fix.recommended === 'tree(auto)') { newS.support_style = 'tree_organic'; pProc.push('support_style'); }
+          }
+        }
+        if (pProc.includes('layer_height') || pProc.includes('top_shell_layers')) {
+          const lh = Number(newS.layer_height), tl = Number(newS.top_shell_layers);
+          if (Number.isFinite(lh) && Number.isFinite(tl) && lh > 0 && tl > 0) { newS.top_shell_thickness = String(Number((lh * tl).toFixed(2))); pProc.push('top_shell_thickness'); }
+        }
+        if (!Array.isArray(newS.different_settings_to_system)) newS.different_settings_to_system = ['', ...Array.from({ length: slots }, () => ''), ''];
+        newS.different_settings_to_system[0] = mergeList(newS.different_settings_to_system[0], pProc);
+        for (let i = 1; i <= slots; i++) if (i < newS.different_settings_to_system.length - 1) newS.different_settings_to_system[i] = mergeList(newS.different_settings_to_system[i], pFil);
+        parsed.zip.setText('Metadata/project_settings.config', JSON.stringify(newS, null, 4));
+        for (const gp of parsed.gcodeEntries) parsed.zip.delete(gp);
+        return { bytes: await parsed.zip.toUint8Array(), outputFilename: `${parsed.filename.replace(/\.3mf$/i, '')}_A1mini_BMCU.3mf`, patchedKeysCount: pProc.length + pFil.length };
+      }
+      function buildBambuPresetJson(goalProfileId = 'estandar', printLogs = [], overrides = [], customName = '') {
+        const p = PROFILES[goalProfileId] || PROFILES.estandar, l = computeLearnedAdjustments(printLogs), merged = { ...p.targets, ...l.overrides };
+        for (const f of overrides) if (f.patchable && f.section === 'process') merged[f.key] = String(f.recommended);
+        return { type: 'process', name: customName.trim() || `${p.targets.layer_height}mm A1 mini BMCU - ${p.id.toUpperCase()}`, from: 'User', instantiation: 'true', inherits: p.inherits, compatible_printers: ['Bambu Lab A1 mini 0.4 nozzle'], compatible_printers_condition: '', version: '1.9.0.0', ...merged };
+      }
+      function buildStlAssistantSheet(goalProfileId = 'estandar', flags = {}, printLogs = []) {
+        const p = PROFILES[goalProfileId] || PROFILES.estandar, l = computeLearnedAdjustments(printLogs), t = { ...p.targets, ...l.overrides }, f = { ...p.filamentTargets, ...l.filamentOverrides }, notes = [];
+        if (flags.tallSlender) { t.brim_type = 'outer_only'; t.brim_width = '8'; t.default_acceleration = '4500'; t.outer_wall_acceleration = '2500'; notes.push('Pieza alta: Brim exterior 8 mm y acel. 4500.'); }
+        if (flags.heavyOverhangs) { t.enable_support = '1'; t.support_type = 'tree(auto)'; t.support_style = 'tree_organic'; t.support_remove_small_overhang = '0'; notes.push('Voladizos: Soporte Árbol Orgánico Z 0.24 mm.'); }
+        if (flags.multicolorBmcu) { t.enable_prime_tower = '1'; t.prime_tower_brim_width = '6'; t.flush_into_support = '1'; f.nozzle_temperature = '212'; notes.push('BMCU: Torre brim 6 mm y temp 212 °C.'); }
+        if (flags.fineDetail) { t.layer_height = '0.16'; t.wall_generator = 'arachne'; t.outer_wall_speed = '70'; t.top_shell_layers = '5'; notes.push('Detalle fino: 0.16 mm, Arachne y 70 mm/s ext.'); }
+        if (flags.tightTolerance) { t.wall_generator = 'classic'; t.precise_outer_wall = '1'; t.elefant_foot_compensation = '0.18'; t.seam_position = 'back'; notes.push('Encastres: Classic + Pared precisa + comp 0.18.'); }
+        return {
+          profile: p, targets: t, filament: f, notes,
+          tabs: {
+            bmcu_impresora: [{ label: 'Impresora', value: 'Bambu Lab A1 mini 0.4 nozzle' }, { label: 'Placa', value: 'Textured PEI Plate' }, { label: 'Boquilla PLA', value: `${f.nozzle_temperature} °C` }, { label: 'Cama PEI', value: `${f.textured_plate_temp} °C` }, { label: 'Flujo máx.', value: `${f.filament_max_volumetric_speed} mm³/s` }],
+            calidad: [{ label: 'Capa / 1ra', value: `${t.layer_height} / ${t.initial_layer_print_height} mm` }, { label: 'Costura', value: t.seam_position }, { label: 'Generador', value: t.wall_generator }, { label: 'Pared precisa', value: t.precise_outer_wall === '1' ? 'Sí' : 'No' }, { label: 'No cruzar paredes', value: t.reduce_crossing_wall === '1' ? 'Sí' : 'No' }],
+            fuerza: [{ label: 'Paredes', value: t.wall_loops }, { label: 'Capas sup/inf', value: `${t.top_shell_layers} / ${t.bottom_shell_layers}` }, { label: 'Relleno', value: `${t.sparse_infill_density} ${t.sparse_infill_pattern}` }, { label: 'Tapa sup.', value: t.top_surface_pattern }],
+            velocidad: [{ label: '1ra capa', value: `${t.initial_layer_speed} mm/s` }, { label: 'Pared ext/int', value: `${t.outer_wall_speed} / ${t.inner_wall_speed} mm/s` }, { label: 'Acel. gen/ext', value: `${t.default_acceleration} / ${t.outer_wall_acceleration}` }],
+            soporte: [{ label: 'Tipo', value: `${t.support_type} (${t.support_style})` }, { label: 'Dist. Z sup.', value: `${t.support_top_z_distance} mm` }, { label: 'Interfaz', value: `${t.support_interface_top_layers} cap · ${t.support_interface_spacing} mm` }, { label: 'Brim árbol', value: `${t.tree_support_brim_width} mm` }],
+            otros: [{ label: 'Brim', value: `${t.brim_type || 'auto_brim'} (${t.brim_width || '5'} mm)` }, { label: 'Torre BMCU', value: `Brim ${t.prime_tower_brim_width} mm` }, { label: 'Purgar sop/rell', value: `${t.flush_into_support === '1' ? 'Sí' : 'No'} / ${t.flush_into_infill === '1' ? 'Sí' : 'No'}` }, { label: 'Timelapse', value: 'Tradicional (0)' }],
+          },
+        };
+      }
+      async function createZipFromPairs(pairs) {
+        const prepared = []; let localTotal = 0, cdTotal = 0;
+        for (const [name, content] of pairs) {
+          const nameBytes = textEncoder.encode(name), raw = typeof content === 'string' ? textEncoder.encode(content) : content;
+          const entryCrc = crc32(raw), d = raw.length > 0 ? await deflateRaw(raw) : new Uint8Array(0);
+          const useD = d && d.length < raw.length, method = useD ? 8 : 0, payload = useD ? d : raw;
+          prepared.push({ nameBytes, method, crc: entryCrc, compSize: payload.length, uncompSize: raw.length, payload, localOffset: localTotal });
+          localTotal += 30 + nameBytes.length + payload.length; cdTotal += 46 + nameBytes.length;
+        }
+        const out = new Uint8Array(localTotal + cdTotal + 22), outDv = new DataView(out.buffer); let c = 0;
+        for (const it of prepared) {
+          outDv.setUint32(c, 0x04034b50, true); outDv.setUint16(c + 4, 20, true); outDv.setUint16(c + 6, 0x0800, true); outDv.setUint16(c + 8, it.method, true);
+          outDv.setUint16(c + 12, 0x5421, true); outDv.setUint32(c + 14, it.crc, true); outDv.setUint32(c + 18, it.compSize, true); outDv.setUint32(c + 22, it.uncompSize, true);
+          outDv.setUint16(c + 26, it.nameBytes.length, true); out.set(it.nameBytes, c + 30); out.set(it.payload, c + 30 + it.nameBytes.length); c += 30 + it.nameBytes.length + it.compSize;
+        }
+        const cdStart = c;
+        for (const it of prepared) {
+          outDv.setUint32(c, 0x02014b50, true); outDv.setUint16(c + 4, 20, true); outDv.setUint16(c + 6, 20, true); outDv.setUint16(c + 8, 0x0800, true);
+          outDv.setUint16(c + 10, it.method, true); outDv.setUint16(c + 14, 0x5421, true); outDv.setUint32(c + 16, it.crc, true); outDv.setUint32(c + 20, it.compSize, true);
+          outDv.setUint32(c + 24, it.uncompSize, true); outDv.setUint16(c + 28, it.nameBytes.length, true); outDv.setUint32(c + 42, it.localOffset, true);
+          out.set(it.nameBytes, c + 46); c += 46 + it.nameBytes.length;
+        }
+        outDv.setUint32(c, 0x06054b50, true); outDv.setUint16(c + 8, prepared.length, true); outDv.setUint16(c + 10, prepared.length, true);
+        outDv.setUint32(c + 12, cdTotal, true); outDv.setUint32(c + 16, cdStart, true);
+        return out;
+      }
+      async function createDemo3mf(demoId) {
+        let filename = 'demo.3mf', dims = [90, 70, 55], ps = {}, ms = '';
+        if (demoId === 'makerworld_multicolor_x1c') {
+          filename = 'Dragoncito_MakerWorld_X1C.3mf'; dims = [88, 76, 95];
+          ps = { printer_model: 'Bambu Lab X1 Carbon', printer_settings_id: 'Bambu Lab X1 Carbon 0.4 nozzle', print_settings_id: '0.20mm Standard @BBL X1C', nozzle_diameter: ['0.4'], curr_bed_type: 'Cool Plate', layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.42', seam_position: 'random', wall_generator: 'classic', precise_outer_wall: '0', elefant_foot_compensation: '0', reduce_crossing_wall: '0', wall_loops: '2', top_shell_layers: '3', bottom_shell_layers: '3', sparse_infill_density: '15%', sparse_infill_pattern: 'grid', top_surface_pattern: 'monotonic', initial_layer_speed: '65', initial_layer_infill_speed: '120', outer_wall_speed: '200', inner_wall_speed: '300', default_acceleration: '10000', outer_wall_acceleration: '5000', enable_overhang_speed: '0', enable_support: '1', support_type: 'normal(auto)', support_top_z_distance: '0.16', support_interface_top_layers: '2', support_interface_spacing: '0', support_object_xy_distance: '0.35', support_remove_small_overhang: '1', tree_support_brim_width: '2', brim_type: 'no_brim', brim_width: '3', brim_object_gap: '0', timelapse_type: '1', enable_prime_tower: '1', prime_tower_brim_width: '2', flush_into_support: '0', flush_into_infill: '0', filament_type: ['PLA', 'PLA', 'PLA', 'PLA'], filament_colour: ['#ef4444', '#f8fafc', '#1e293b', '#facc15'], nozzle_temperature: ['232', '232', '232', '232'], textured_plate_temp: ['50', '50', '50', '50'], filament_max_volumetric_speed: ['22', '22', '22', '22'], different_settings_to_system: ['sparse_infill_pattern;timelapse_type;enable_support', '', '', '', '', ''] };
+          ms = '<config><object id="1"><metadata key="name" value="Dragoncito"/><metadata key="extruder" value="1"/><part id="1"><metadata key="extruder" value="2"/></part></object></config>';
+        } else if (demoId === 'pieza_alta_a1mini') {
+          filename = 'Soporte_Torre_Alta_A1M.3mf'; dims = [24, 24, 142];
+          ps = { printer_model: 'Bambu Lab A1 mini', printer_settings_id: 'Bambu Lab A1 mini 0.4 nozzle', print_settings_id: '0.20mm Standard @BBL A1M', nozzle_diameter: ['0.4'], curr_bed_type: 'Textured PEI Plate', layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5', seam_position: 'aligned', wall_generator: 'classic', precise_outer_wall: '0', elefant_foot_compensation: '0.15', reduce_crossing_wall: '0', wall_loops: '1', top_shell_layers: '3', bottom_shell_layers: '2', sparse_infill_density: '15%', sparse_infill_pattern: 'triangles', top_surface_pattern: 'monotonicline', initial_layer_speed: '50', initial_layer_infill_speed: '105', outer_wall_speed: '180', inner_wall_speed: '250', default_acceleration: '10000', outer_wall_acceleration: '5000', enable_overhang_speed: '1', enable_support: '0', brim_type: 'no_brim', brim_width: '0', brim_object_gap: '0.1', timelapse_type: '0', filament_type: ['PLA'], filament_colour: ['#0ea5e9'], nozzle_temperature: ['220'], textured_plate_temp: ['65'], filament_max_volumetric_speed: ['18'], different_settings_to_system: ['wall_loops;sparse_infill_pattern', '', ''] };
+          ms = '<config><object id="1"><metadata key="name" value="Torre_Esbelta"/><metadata key="extruder" value="1"/></object></config>';
+        } else {
+          filename = 'Caja_Organizador_PLAPlus.3mf'; dims = [120, 88, 42];
+          ps = { printer_model: 'Bambu Lab A1', printer_settings_id: 'Bambu Lab A1 0.4 nozzle', print_settings_id: '0.20mm Standard @BBL A1', nozzle_diameter: ['0.4'], curr_bed_type: 'Textured PEI Plate', layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.45', seam_position: 'nearest', wall_generator: 'classic', precise_outer_wall: '0', elefant_foot_compensation: '0', reduce_crossing_wall: '0', wall_loops: '2', top_shell_layers: '3', bottom_shell_layers: '3', sparse_infill_density: '15%', sparse_infill_pattern: 'grid', top_surface_pattern: 'monotonic', initial_layer_speed: '70', initial_layer_infill_speed: '115', outer_wall_speed: '190', inner_wall_speed: '260', default_acceleration: '9500', outer_wall_acceleration: '5000', enable_overhang_speed: '0', enable_support: '1', support_type: 'normal(auto)', support_top_z_distance: '0.2', support_interface_spacing: '0.2', support_object_xy_distance: '0.35', support_remove_small_overhang: '1', tree_support_brim_width: '3', brim_type: 'auto_brim', brim_width: '4', timelapse_type: '0', filament_type: ['PLA+'], filament_colour: ['#22c55e'], nozzle_temperature: ['235'], textured_plate_temp: ['55'], filament_max_volumetric_speed: ['21'], different_settings_to_system: ['sparse_infill_pattern;wall_loops', '', ''] };
+          ms = '<config><object id="1"><metadata key="name" value="Caja_Tecnica"/><metadata key="extruder" value="1"/></object></config>';
+        }
+        const hw = (dims[0] / 2).toFixed(2), hd = (dims[1] / 2).toFixed(2), hz = dims[2].toFixed(2);
+        const xml = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources><object id="1" type="model"><mesh><vertices><vertex x="-${hw}" y="-${hd}" z="0"/><vertex x="${hw}" y="-${hd}" z="0"/><vertex x="${hw}" y="${hd}" z="0"/><vertex x="-${hw}" y="${hd}" z="0"/><vertex x="-${hw}" y="-${hd}" z="${hz}"/><vertex x="${hw}" y="-${hd}" z="${hz}"/><vertex x="${hw}" y="${hd}" z="${hz}"/><vertex x="-${hw}" y="${hd}" z="${hz}"/></vertices><triangles><triangle v1="0" v2="1" v3="2"/><triangle v1="0" v2="2" v3="3"/></triangles></mesh></object></resources><build><item objectid="1" transform="1 0 0 0 1 0 0 0 1 90 90 0"/></build></model>`;
+        const bytes = await createZipFromPairs([
+          ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/plain"/></Types>'],
+          ['_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+          ['3D/3dmodel.model', xml], ['Metadata/project_settings.config', JSON.stringify(ps, null, 4)], ['Metadata/model_settings.config', ms], ['Metadata/plate_1.gcode', '; demo gcode\n'],
+        ]);
+        return { filename, bytes };
+      }
+
+      // UI State & Render
+      const STORAGE_KEY = 'a1mini_bmcu_print_logs_v1';
+      let printLogs = []; try { const r = localStorage.getItem(STORAGE_KEY); if (r) printLogs = JSON.parse(r); } catch {}
+      const state = { view: 'inspector', goalProfile: 'estandar', material: 'PLA', activeTab: 'bmcu_impresora', filterIssuesOnly: false, parsed: null, audit: null, selectedFixIds: new Set(), stlGoal: 'estandar', stlFlags: { tallSlender: false, heavyOverhangs: false, multicolorBmcu: false, fineDetail: false, tightTolerance: false }, selectedOutcomes: new Set(['ok']) };
+      const saveLogs = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(printLogs)); } catch {} };
+      const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const dlBlob = (blob, name) => { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 1500); };
+      const showMsg = (id, t) => { const e = document.getElementById(id); e.textContent = t; e.classList.remove('hidden'); setTimeout(() => e.classList.add('hidden'), 5000); };
+
+      function renderLearnedBanner() {
+        const learned = computeLearnedAdjustments(printLogs);
+        document.getElementById('log-count-badge').textContent = String(printLogs.length);
+        const banner = document.getElementById('learned-banner');
+        if (!learned.activeRules.length) { banner.classList.add('hidden'); return; }
+        banner.classList.remove('hidden');
+        document.getElementById('learned-summary-count').textContent = `${printLogs.length} impresiones`;
+        document.getElementById('learned-rules-list').innerHTML = learned.activeRules.map((r) => `<div class="badge" style="padding:4px 8px; font-weight:450;"><strong style="color:var(--primary);">${esc(r.trigger)}:</strong> ${esc(r.effect)}</div>`).join('');
+      }
+      function renderNav() {
+        document.querySelectorAll('.nav-btn').forEach((b) => { b.className = b.dataset.view === state.view ? 'nav-btn btn btn-primary' : 'nav-btn btn'; });
+        ['inspector', 'stl', 'log', 'bmcu'].forEach((v) => document.getElementById(`view-${v}`).classList.toggle('hidden', state.view !== v));
+      }
+      function renderProfilePills() {
+        const wrap = document.getElementById('profile-pills');
+        wrap.innerHTML = Object.values(PROFILES).map((p) => `<button data-profile="${p.id}" class="prof-card ${p.id === state.goalProfile ? 'active' : ''}"><div class="prof-title">${esc(p.name)}</div><div class="prof-sub">${esc(p.badge)}</div></button>`).join('');
+        document.getElementById('profile-desc').textContent = PROFILES[state.goalProfile].summary;
+        document.querySelectorAll('.mat-btn').forEach((b) => b.classList.toggle('active', b.dataset.material === state.material));
+        wrap.querySelectorAll('.prof-card').forEach((b) => b.addEventListener('click', () => { state.goalProfile = b.dataset.profile; renderProfilePills(); reAudit(true); }));
+      }
+      function renderBedSvg(geom) {
+        const w = document.getElementById('bed-svg-wrap'), d = document.getElementById('geom-dims-badge'), n = document.getElementById('geom-stability-note');
+        if (!geom) { d.textContent = 'Sin geometría'; w.innerHTML = '<div style="font-size:12px; color:var(--muted);">Sin vértices</div>'; n.textContent = ''; return; }
+        d.textContent = `${geom.widthX}×${geom.depthY}×${geom.heightZ} mm`;
+        const wc = Math.min(180, geom.widthX), dc = Math.min(180, geom.depthY), hc = Math.min(180, geom.heightZ);
+        const px = (180 - wc) / 2, py = (180 - dc) / 2, col = geom.exceedsBed ? 'var(--error)' : geom.isTallSlender ? 'var(--warning)' : 'var(--primary)';
+        w.innerHTML = `<svg viewBox="0 0 248 192" style="width:100%; max-width:255px; height:auto;"><rect x="6" y="6" width="180" height="180" rx="4" fill="var(--surface-alt)" stroke="var(--border)" stroke-width="1.5"/><line x1="96" y1="6" x2="96" y2="186" stroke="var(--border)" stroke-dasharray="3 3"/><line x1="6" y1="96" x2="186" y2="96" stroke="var(--border)" stroke-dasharray="3 3"/><rect x="${6 + px}" y="${6 + py}" width="${wc}" height="${dc}" rx="2" fill="${col}" fill-opacity="0.24" stroke="${col}" stroke-width="1.8"/><text x="96" y="180" text-anchor="middle" font-size="12" fill="var(--muted)">180×180 PEI</text><rect x="202" y="6" width="16" height="180" rx="2" fill="var(--surface-alt)" stroke="var(--border)"/><rect x="202" y="${6 + (180 - hc)}" width="16" height="${hc}" rx="2" fill="${col}" fill-opacity="0.65"/><text x="224" y="18" font-size="12" fill="var(--muted)">Z</text><text x="224" y="${Math.max(34, 186 - hc)}" font-size="12" font-weight="600" fill="${col}">${Math.round(geom.heightZ)}</text></svg>`;
+        n.style.color = geom.exceedsBed ? 'var(--error)' : geom.isTallSlender ? 'var(--warning)' : 'var(--muted)';
+        n.textContent = geom.exceedsBed ? 'Supera los 180 mm de la A1 mini.' : geom.isTallSlender ? `Pieza alta/esbelta (${geom.aspectRatio}x): se sugiere Brim exterior + acel. ≤4500.` : `Huella estable en cama PEI (${geom.widthX}×${geom.depthY} mm).`;
+      }
+      function renderTabsAndFindings() {
+        const { audit } = state;
+        const tabsEl = document.getElementById('audit-tabs');
+        tabsEl.innerHTML = TAB_META.map((t) => {
+          const sum = audit.tabSummary[t.id], iss = sum.critical + sum.warning;
+          const badge = sum.critical > 0 ? `<span class="pill-crit">${iss}</span>` : sum.warning > 0 ? `<span class="pill-warn">${iss}</span>` : '<span class="pill-ok">OK</span>';
+          return `<button data-tab="${t.id}" class="tab-btn ${state.activeTab === t.id ? 'active' : ''}"><span>${esc(t.label)}</span>${badge}</button>`;
+        }).join('');
+        tabsEl.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => { state.activeTab = b.dataset.tab; renderTabsAndFindings(); }));
+
+        const items = audit.findings.filter((f) => f.tab === state.activeTab && (!state.filterIssuesOnly || f.severity !== 'ok'));
+        const listEl = document.getElementById('findings-list');
+        if (!items.length) {
+          listEl.innerHTML = '<div style="padding:24px; justify-content:center; color:var(--muted); font-size:12.5px;">Todo correcto en esta solapa para tu A1 mini + BMCU.</div>';
+        } else {
+          listEl.innerHTML = items.map((f) => {
+            const sevLbl = f.severity === 'critical' ? 'CRÍTICO' : f.severity === 'warning' ? 'AJUSTAR' : f.severity === 'info' ? 'SUGERIDO' : 'OK';
+            return `<div>
+              <div style="padding-top:2px;">${f.patchable ? `<input type="checkbox" data-fix-id="${esc(f.id)}" class="fix-check" ${state.selectedFixIds.has(f.id) ? 'checked' : ''} />` : '<span>•</span>'}</div>
+              <div style="flex:1; min-width:0;">
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                  <strong>${esc(f.label)}</strong>
+                  <code style="font-size:11.5px; color:var(--muted);">${esc(f.key)}</code>
+                  <span class="badge sev-${f.severity}">${sevLbl}</span>
+                  ${f.learnedReason ? `<span class="badge" style="color:var(--primary);">Aprendido: ${esc(f.learnedReason)}</span>` : ''}
+                </div>
+                <div style="display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:6px;">
+                  <span class="val-chip" style="color:var(--muted);">Actual: ${esc(f.current)}</span>
+                  <span style="color:var(--muted);">→</span>
+                  <span class="val-chip" style="font-weight:700;">Recomendado: ${esc(f.recommended)}</span>
+                </div>
+                <p style="margin:6px 0 0; font-size:12.5px; color:var(--muted);">${esc(f.reason)}</p>
+              </div>
+            </div>`;
+          }).join('');
+          listEl.querySelectorAll('.fix-check').forEach((chk) => chk.addEventListener('change', () => {
+            if (chk.checked) state.selectedFixIds.add(chk.dataset.fixId); else state.selectedFixIds.delete(chk.dataset.fixId);
+            updateSelectedCount();
+          }));
+        }
+        updateSelectedCount();
+      }
+      function updateSelectedCount() {
+        const c = Array.from(state.selectedFixIds).filter((id) => state.audit?.findings.find((x) => x.id === id && x.patchable)).length;
+        document.getElementById('selected-fix-count').textContent = String(c);
+      }
+      function renderAuditWorkspace() {
+        const empty = document.getElementById('empty-state'), ws = document.getElementById('audit-workspace');
+        if (!state.parsed || !state.audit) { empty.classList.remove('hidden'); ws.classList.add('hidden'); return; }
+        empty.classList.add('hidden'); ws.classList.remove('hidden');
+        const { parsed, audit } = state;
+        document.getElementById('foreign-printer-banner').classList.toggle('hidden', parsed.printer.isA1Mini);
+        document.getElementById('foreign-printer-name').textContent = `${parsed.printer.printerModel} · ${parsed.printer.printerSettingsId}`;
+        document.getElementById('file-title').textContent = parsed.filename;
+        document.getElementById('bmcu-badge').classList.toggle('hidden', !parsed.hasMultipleColors);
+        document.getElementById('file-subtitle').textContent = `Perfil: ${parsed.printer.printSettingsId} · Objetos: ${parsed.modelMeta.objects.length || 1} · Boquilla: ${parsed.printer.nozzleDiameter} mm`;
+        const sc = document.getElementById('health-score'); sc.textContent = `${audit.healthScore}/100`;
+        sc.style.color = audit.healthScore >= 85 ? 'var(--success)' : audit.healthScore >= 60 ? 'var(--warning)' : 'var(--error)';
+        const th = document.getElementById('plate-thumb'); if (parsed.thumbnailUrl) { th.src = parsed.thumbnailUrl; th.classList.remove('hidden'); } else th.classList.add('hidden');
+        document.getElementById('count-critical').textContent = String(audit.counts.critical);
+        document.getElementById('count-warning').textContent = String(audit.counts.warning);
+        document.getElementById('count-info').textContent = String(audit.counts.info);
+        document.getElementById('count-ok').textContent = String(audit.counts.ok);
+        document.getElementById('filament-slots').innerHTML = parsed.filaments.map((f) => `<div class="badge" style="display:inline-flex; align-items:center; gap:6px; padding:4px 8px;"><span style="width:10px; height:10px; border-radius:99px; background:${esc(f.color)}; border:1px solid var(--border);"></span>Slot ${f.slot}: ${esc(f.type)} ${f.nozzleTemp ? `(${esc(f.nozzleTemp)}°C)` : ''}</div>`).join('');
+        renderBedSvg(parsed.geometry); renderTabsAndFindings();
+      }
+      function reAudit(resetSel = false) {
+        if (!state.parsed) return;
+        state.audit = auditProject(state.parsed, state.goalProfile, printLogs, state.material);
+        if (resetSel) state.selectedFixIds = new Set(state.audit.findings.filter((f) => f.patchable && f.applyByDefault).map((f) => f.id));
+        renderAuditWorkspace();
+      }
+      async function load3mf(buf, name) {
+        const eb = document.getElementById('error-banner'); eb.classList.add('hidden');
+        try {
+          state.parsed = await parseBambu3mf(buf, name);
+          if (state.parsed.hasMultipleColors && state.goalProfile === 'estandar') { state.goalProfile = 'bmcu_multicolor'; renderProfilePills(); }
+          reAudit(true);
+        } catch (err) { eb.textContent = `Error al leer "${name}": ${err.message}`; eb.classList.remove('hidden'); }
+      }
+      function renderStlAssistant() {
+        const pills = document.getElementById('stl-profile-pills');
+        pills.innerHTML = Object.values(PROFILES).map((p) => `<button data-stl-prof="${p.id}" class="stl-prof-btn btn ${p.id === state.stlGoal ? 'btn-primary' : ''}">${esc(p.name)}</button>`).join('');
+        pills.querySelectorAll('.stl-prof-btn').forEach((b) => b.addEventListener('click', () => { state.stlGoal = b.dataset.stlProf; renderStlAssistant(); }));
+        const sheet = buildStlAssistantSheet(state.stlGoal, state.stlFlags, printLogs), notes = document.getElementById('stl-notes');
+        if (sheet.notes.length) { notes.classList.remove('hidden'); notes.innerHTML = sheet.notes.map((n) => `<div>• ${esc(n)}</div>`).join(''); } else notes.classList.add('hidden');
+        document.getElementById('stl-grid').innerHTML = TAB_META.map((t) => `<div class="card" style="background:var(--surface-alt); padding:12px;"><strong style="font-size:12px; color:var(--primary); text-transform:uppercase;">${esc(t.label)}</strong><div style="margin-top:8px; display:flex; flex-direction:column; gap:6px;">${(sheet.tabs[t.id] || []).map((r) => `<div style="display:flex; justify-content:space-between; gap:8px; font-size:12px;"><span style="color:var(--muted);">${esc(r.label)}</span><code style="font-weight:700;">${esc(r.value)}</code></div>`).join('')}</div></div>`).join('');
+      }
+      function renderOutcomeChips() {
+        const w = document.getElementById('outcome-chips');
+        w.innerHTML = OUTCOME_DEFINITIONS.map((o) => `<button type="button" data-outcome="${o.id}" class="out-chip btn ${state.selectedOutcomes.has(o.id) ? 'btn-primary' : ''}">${esc(o.label)}</button>`).join('');
+        w.querySelectorAll('.out-chip').forEach((b) => b.addEventListener('click', () => {
+          const id = b.dataset.outcome;
+          if (id === 'ok') state.selectedOutcomes = new Set(['ok']);
+          else { state.selectedOutcomes.delete('ok'); if (state.selectedOutcomes.has(id)) state.selectedOutcomes.delete(id); else state.selectedOutcomes.add(id); if (!state.selectedOutcomes.size) state.selectedOutcomes.add('ok'); }
+          renderOutcomeChips();
+        }));
+      }
+      function renderLogHistory() {
+        const list = document.getElementById('log-history-list');
+        if (!printLogs.length) { list.innerHTML = '<div style="padding:22px; text-align:center; color:var(--muted); font-size:12.5px; border:1px dashed var(--border); border-radius:6px;">Sin registros aún. Cada impresión registrada ajusta el copiloto.</div>'; return; }
+        list.innerHTML = printLogs.slice().reverse().map((e) => `<div style="padding:10px 12px; border:1px solid var(--border); border-radius:6px; background:var(--surface-alt); display:flex; justify-content:space-between; gap:10px; align-items:flex-start;"><div><div style="font-weight:600; font-size:12.5px;">${esc(e.project)} <span style="font-weight:400; color:var(--muted);">· ${esc(e.date)} · ${esc(e.filament)}</span></div><div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">${(e.outcomes || []).map((id) => `<span class="badge">${esc(OUTCOME_DEFINITIONS.find((o) => o.id === id)?.label || id)}</span>`).join('')}</div>${e.notes ? `<div style="font-size:12px; color:var(--muted); margin-top:4px;">${esc(e.notes)}</div>` : ''}</div><button data-del-id="${esc(e.id)}" class="del-log-btn btn btn-danger" style="padding:4px 8px;">Borrar</button></div>`).join('');
+        list.querySelectorAll('.del-log-btn').forEach((b) => b.addEventListener('click', () => { printLogs = printLogs.filter((x) => x.id !== b.dataset.delId); saveLogs(); renderLearnedBanner(); renderLogHistory(); reAudit(false); renderStlAssistant(); }));
+      }
+
+      // Wire events
+      document.querySelectorAll('.nav-btn').forEach((b) => b.addEventListener('click', () => { state.view = b.dataset.view; renderNav(); if (state.view === 'stl') renderStlAssistant(); if (state.view === 'log') renderLogHistory(); }));
+      document.querySelectorAll('.mat-btn').forEach((b) => b.addEventListener('click', () => { state.material = b.dataset.material; renderProfilePills(); reAudit(false); }));
+      const dz = document.getElementById('dropzone'), fi = document.getElementById('file-input');
+      dz.addEventListener('click', () => fi.click());
+      dz.addEventListener('dragover', (e) => { e.preventDefault(); dz.classList.add('drag'); });
+      dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+      dz.addEventListener('drop', async (e) => { e.preventDefault(); dz.classList.remove('drag'); const f = e.dataTransfer.files?.[0]; if (f) await load3mf(await f.arrayBuffer(), f.name); });
+      fi.addEventListener('change', async (e) => { const f = e.target.files?.[0]; if (f) await load3mf(await f.arrayBuffer(), f.name); });
+      document.querySelectorAll('.demo-btn').forEach((b) => b.addEventListener('click', async () => { const d = await createDemo3mf(b.dataset.demo); await load3mf(d.bytes, d.filename); }));
+      document.getElementById('filter-issues-only').addEventListener('change', (e) => { state.filterIssuesOnly = e.target.checked; renderTabsAndFindings(); });
+      document.getElementById('btn-select-recommended').addEventListener('click', () => { if (!state.audit) return; state.selectedFixIds = new Set(state.audit.findings.filter((f) => f.patchable && f.applyByDefault).map((f) => f.id)); renderTabsAndFindings(); });
+      document.getElementById('btn-download-3mf').addEventListener('click', async () => { if (!state.parsed || !state.audit) return; const r = await patchBambu3mf(state.parsed, state.audit.findings.filter((f) => f.patchable && state.selectedFixIds.has(f.id))); dlBlob(new Blob([r.bytes], { type: 'application/vnd.ms-package.3dmanufacturing-3dmodel+xml' }), r.outputFilename); showMsg('action-feedback', `Descargado ${r.outputFilename} con ${r.patchedKeysCount} parámetros optimizados.`); });
+      document.getElementById('btn-download-preset').addEventListener('click', () => { if (!state.audit) return; const p = buildBambuPresetJson(state.goalProfile, printLogs, state.audit.findings.filter((f) => f.patchable && state.selectedFixIds.has(f.id))); dlBlob(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }), `${state.goalProfile}_A1M_BMCU.json`); showMsg('action-feedback', 'Perfil .json descargado.'); });
+      document.getElementById('btn-copy-checklist').addEventListener('click', async () => { if (!state.audit) return; const lines = [`# ${state.parsed.filename}`]; for (const t of TAB_META) { const it = state.audit.findings.filter((f) => f.tab === t.id && f.severity !== 'ok'); if (it.length) { lines.push(`## ${t.label}`); for (const x of it) lines.push(`- ${x.label}: ${x.current} -> ${x.recommended}`); } } try { await navigator.clipboard.writeText(lines.join('\n')); showMsg('action-feedback', 'Checklist copiado.'); } catch {} });
+      document.getElementById('btn-goto-log-prefill').addEventListener('click', () => { if (state.parsed) { document.getElementById('log-project').value = state.parsed.filename.replace(/\.3mf$/i, ''); document.getElementById('log-filament').value = state.parsed.filaments.map((f) => f.type).join(' / '); document.getElementById('log-profile').value = state.goalProfile; } state.view = 'log'; renderNav(); renderLogHistory(); });
+      document.querySelectorAll('.stl-flag').forEach((c) => c.addEventListener('change', () => { state.stlFlags[c.value] = c.checked; renderStlAssistant(); }));
+      document.getElementById('btn-stl-download-preset').addEventListener('click', () => { const sh = buildStlAssistantSheet(state.stlGoal, state.stlFlags, printLogs), ov = Object.entries(sh.targets).map(([key, recommended]) => ({ key, recommended, patchable: true, section: 'process' })); dlBlob(new Blob([JSON.stringify(buildBambuPresetJson(state.stlGoal, printLogs, ov), null, 2)], { type: 'application/json' }), `A1M_BMCU_${state.stlGoal}.json`); });
+      const lSel = document.getElementById('log-profile'); lSel.innerHTML = Object.values(PROFILES).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+      document.getElementById('log-form').addEventListener('submit', (e) => { e.preventDefault(); const proj = document.getElementById('log-project').value.trim(); if (!proj) return; printLogs.push({ id: `${Date.now()}`, date: new Date().toISOString().slice(0, 10), project: proj, filament: document.getElementById('log-filament').value.trim() || 'PLA', profile: lSel.value, outcomes: Array.from(state.selectedOutcomes), notes: document.getElementById('log-notes').value.trim() }); saveLogs(); document.getElementById('log-project').value = ''; document.getElementById('log-notes').value = ''; state.selectedOutcomes = new Set(['ok']); renderOutcomeChips(); renderLearnedBanner(); renderLogHistory(); reAudit(false); renderStlAssistant(); showMsg('log-feedback', 'Impresión guardada y reglas actualizadas.'); });
+      document.getElementById('btn-copy-for-ant').addEventListener('click', async () => { const l = computeLearnedAdjustments(printLogs); try { await navigator.clipboard.writeText('Actualizá mi skill bambu-a1-mini-bmcu con esta bitácora:\n' + JSON.stringify({ total: printLogs.length, counts: l.counts, recent: printLogs.slice(-5) }, null, 2)); showMsg('log-feedback', 'Resumen copiado para Antigravity.'); } catch {} });
+      document.getElementById('btn-export-logs').addEventListener('click', () => dlBlob(new Blob([JSON.stringify(printLogs, null, 2)], { type: 'application/json' }), 'bitacora_a1mini_bmcu.json'));
+      document.getElementById('import-logs-input').addEventListener('change', async (e) => { const f = e.target.files?.[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (Array.isArray(p)) { printLogs = p; saveLogs(); renderLearnedBanner(); renderLogHistory(); reAudit(false); showMsg('log-feedback', `Importadas ${p.length} impresiones.`); } } catch {} });
+      document.getElementById('btn-clear-logs').addEventListener('click', () => { printLogs = []; saveLogs(); renderLearnedBanner(); renderLogHistory(); reAudit(false); renderStlAssistant(); });
+
+      renderNav(); renderProfilePills(); renderLearnedBanner(); renderOutcomeChips(); renderStlAssistant(); renderLogHistory();
+    })();
+  </script>
+</body>
+</html>
