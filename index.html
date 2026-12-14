@@ -218,6 +218,7 @@
               <button data-demo="makerworld_multicolor_x1c" class="demo-btn btn btn-secondary">Demo: MakerWorld X1C 4 colores</button>
               <button data-demo="pieza_alta_a1mini" class="demo-btn btn btn-secondary">Demo: Pieza alta A1 mini</button>
               <button data-demo="caja_funcional_pla" class="demo-btn btn btn-secondary">Demo: Caja PLA+</button>
+              <button data-demo="posavaso_malvinas" class="demo-btn btn btn-primary">Posavaso Malvinas (4 colores)</button>
             </div>
           </div>
         </div>
@@ -1175,6 +1176,101 @@
         return out;
       }
       async function createDemo3mf(demoId) {
+        if (demoId === 'posavaso_malvinas') {
+          const PX_MM = 0.25, SIZE = 360, CX = 180, CY = 180, R_IN = Math.floor(40.6 / PX_MM);
+          const PAL = { 1: [250, 250, 250], 2: [56, 189, 248], 3: [18, 18, 22], 4: [220, 38, 38] };
+          const bw = 216, bh = 232, bx0 = CX - bw / 2, by0 = CY - bh / 2;
+          const cBase = document.createElement('canvas'); cBase.width = SIZE; cBase.height = SIZE;
+          const db = cBase.getContext('2d');
+          db.fillStyle = '#000000'; db.fillRect(0, 0, SIZE, SIZE);
+          db.fillStyle = '#38BDF8'; db.beginPath(); db.arc(CX, CY, R_IN, 0, Math.PI * 2); db.fill();
+          db.fillStyle = '#FAFAFA'; db.fillRect(bx0, by0, bw, bh);
+
+          const cArt = document.createElement('canvas'); cArt.width = SIZE; cArt.height = SIZE;
+          const da = cArt.getContext('2d');
+          da.fillStyle = '#000000'; da.fillRect(0, 0, SIZE, SIZE);
+          da.strokeStyle = '#121216'; da.lineWidth = 4; da.strokeRect(bx0 + 2, by0 + 2, bw - 4, bh - 4);
+          da.lineWidth = 2; da.beginPath();
+          da.moveTo(bx0 + 3, by0 + 3); da.lineTo(bx0 + 28, by0 + 18);
+          da.moveTo(bx0 + bw - 3, by0 + 3); da.lineTo(bx0 + bw - 28, by0 + 18);
+          da.stroke();
+          da.fillStyle = '#121216'; da.textAlign = 'center'; da.textBaseline = 'top';
+          da.font = 'bold 26px sans-serif'; da.fillText('LAS', CX, by0 + 14);
+          da.font = 'bold 29px sans-serif'; da.fillText('MALVINAS', CX, by0 + 46);
+          da.font = 'bold 26px sans-serif'; da.fillText('SON', CX, by0 + 82);
+          da.font = 'bold 26px sans-serif'; da.fillText('ARGENTINAS', CX, by0 + 114);
+          const rowY = by0 + 158; da.font = 'bold 16px sans-serif';
+          const scoreTxt = 'ARG 2  ENG 1'; da.fillText(scoreTxt, CX, rowY);
+          const stw = da.measureText(scoreTxt).width, fw = 22, fh = 14, fy = rowY + 1;
+          const fxL = Math.round(CX - stw / 2 - 28);
+          da.fillStyle = '#38BDF8'; da.fillRect(fxL, fy, fw, 4); da.fillRect(fxL, fy + 10, fw, 4);
+          da.strokeStyle = '#121216'; da.lineWidth = 1; da.strokeRect(fxL - 0.5, fy - 0.5, fw + 1, fh + 1);
+          const fxR = Math.round(CX + stw / 2 + 6);
+          da.fillStyle = '#DC2626'; da.fillRect(fxR + 9, fy, 4, fh); da.fillRect(fxR, fy + 5, fw, 4);
+          da.strokeRect(fxR - 0.5, fy - 0.5, fw + 1, fh + 1);
+          da.fillStyle = '#121216'; da.font = 'bold 13px sans-serif'; da.fillText('15/7/26 Atlanta Stadium', CX, by0 + 188);
+
+          const quant = (ctx) => {
+            const d = ctx.getImageData(0, 0, SIZE, SIZE).data, g = Array.from({ length: SIZE }, () => new Uint8Array(SIZE));
+            for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+              const i = (y * SIZE + x) * 4, r = d[i], gr = d[i + 1], b = d[i + 2];
+              if (r < 5 && gr < 5 && b < 5) continue;
+              let bk = 0, bd = 1e9;
+              for (const k of [1, 2, 3, 4]) { const [pr, pg, pb] = PAL[k], dd = (r - pr) ** 2 + (gr - pg) ** 2 + (b - pb) ** 2; if (dd < bd) { bd = dd; bk = k; } }
+              g[y][x] = bk;
+            }
+            return g;
+          };
+          const greedy = (grid, code) => {
+            const vis = Array.from({ length: SIZE }, () => new Uint8Array(SIZE)), rects = [];
+            for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) {
+              if (grid[y][x] !== code || vis[y][x]) continue;
+              let w = 1; while (x + w < SIZE && grid[y][x + w] === code && !vis[y][x + w]) w++;
+              let h = 1; while (y + h < SIZE) { let ok = true; for (let dx = 0; dx < w; dx++) if (grid[y + h][x + dx] !== code || vis[y + h][x + dx]) { ok = false; break; } if (!ok) break; h++; }
+              for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) vis[y + dy][x + dx] = 1;
+              rects.push([x, y, w, h]);
+            }
+            return rects;
+          };
+          const rMesh = (oid, rects, z0, z1) => {
+            const v = [], t = [];
+            for (const [x, y, w, h] of rects) {
+              const x0 = (x - CX) * PX_MM, x1 = (x + w - CX) * PX_MM, y1 = (CY - y) * PX_MM, y0 = (CY - (y + h)) * PX_MM, b = v.length;
+              v.push([x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]);
+              t.push([b,b+2,b+1],[b,b+3,b+2],[b+4,b+5,b+6],[b+4,b+6,b+7],[b,b+1,b+5],[b,b+5,b+4],[b+1,b+2,b+6],[b+1,b+6,b+5],[b+2,b+3,b+7],[b+2,b+7,b+6],[b+3,b,b+4],[b+3,b+4,b+7]);
+            }
+            return { xml: `<object id="${oid}" type="model"><mesh><vertices>${v.map(p => `<vertex x="${p[0].toFixed(3)}" y="${p[1].toFixed(3)}" z="${p[2].toFixed(3)}"/>`).join('')}</vertices><triangles>${t.map(p => `<triangle v1="${p[0]}" v2="${p[1]}" v3="${p[2]}"/>`).join('')}</triangles></mesh></object>`, tris: t.length };
+          };
+          const dMesh = (oid, rOut, rIn, z0, z1, segs = 96) => {
+            const v = [], t = [];
+            if (rIn <= 0) {
+              v.push([0,0,z0],[0,0,z1]);
+              for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2; v.push([Math.cos(a)*rOut, Math.sin(a)*rOut, z0], [Math.cos(a)*rOut, Math.sin(a)*rOut, z1]); }
+              for (let i = 0; i < segs; i++) { const n = (i+1)%segs, b0 = 2+i*2, b1 = 2+n*2; t.push([0,b1,b0],[1,b0+1,b1+1],[b0,b1,b1+1],[b0,b1+1,b0+1]); }
+            } else {
+              for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); v.push([c*rIn,s*rIn,z0],[c*rOut,s*rOut,z0],[c*rOut,s*rOut,z1],[c*rIn,s*rIn,z1]); }
+              for (let i = 0; i < segs; i++) { const n = (i+1)%segs, i0 = i*4, n0 = n*4; t.push([i0,n0,n0+1],[i0,n0+1,i0+1],[i0+3,i0+2,n0+2],[i0+3,n0+2,n0+3],[i0+1,n0+1,n0+2],[i0+1,n0+2,i0+2],[i0+3,n0+3,n0],[i0+3,n0,i0]); }
+            }
+            return { xml: `<object id="${oid}" type="model"><mesh><vertices>${v.map(p => `<vertex x="${p[0].toFixed(3)}" y="${p[1].toFixed(3)}" z="${p[2].toFixed(3)}"/>`).join('')}</vertices><triangles>${t.map(p => `<triangle v1="${p[0]}" v2="${p[1]}" v3="${p[2]}"/>`).join('')}</triangles></mesh></object>`, tris: t.length };
+          };
+          const gB = quant(db), gA = quant(da);
+          const m1 = dMesh('1',45,0,0,4), m2 = dMesh('2',45,40.6,4,5), m3 = rMesh('3',greedy(gB,2),4,4.4), m4 = rMesh('4',greedy(gB,1),4,4.4), m5 = rMesh('5',greedy(gA,3),4.4,4.8), m6 = rMesh('6',greedy(gA,2),4.4,4.8), m7 = rMesh('7',greedy(gA,4),4.4,4.8);
+          const obj1Xml = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>${m1.xml}${m2.xml}${m3.xml}${m4.xml}${m5.xml}${m6.xml}${m7.xml}</resources></model>`;
+          const comps = ['1','2','3','4','5','6','7'].map(id => `<component p:path="/3D/Objects/object_1.model" objectid="${id}" transform="1 0 0 0 1 0 0 0 1 0 0 0"/>`).join('');
+          const model3d = `<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06" requiredextensions="p"><metadata name="Application">BambuStudio-02.08.02.61</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><resources><object id="10" type="model"><components>${comps}</components></object></resources><build><item objectid="10" transform="1 0 0 0 1 0 0 0 1 90 90 0" printable="1"/></build></model>`;
+          const partsMeta = [['1','base_negra',3,m1.tris],['2','aro_exterior_negro',3,m2.tris],['3','fondo_celeste',2,m3.tris],['4','cartel_blanco',1,m4.tris],['5','tatuaje_negro',3,m5.tris],['6','bandera_arg_celeste',2,m6.tris],['7','bandera_eng_rojo',4,m7.tris]].map(([id,nm,ex,fc]) => `<part id="${id}" subtype="normal_part"><metadata key="name" value="${nm}"/><metadata key="extruder" value="${ex}"/><mesh_stat face_count="${fc}"/></part>`).join('');
+          const ps = { printer_model: 'Bambu Lab A1 mini', printer_settings_id: 'Bambu Lab A1 mini 0.4 nozzle', print_settings_id: '0.20mm Standard @BBL A1M', nozzle_diameter: ['0.4'], curr_bed_type: 'Textured PEI Plate', filament_type: ['PLA','PLA','PLA','PLA'], filament_colour: ['#FFFFFF','#38BDF8','#111111','#DC2626'], nozzle_temperature: ['212','212','212','212'], nozzle_temperature_initial_layer: ['218','218','218','218'], textured_plate_temp: ['65','65','65','65'], textured_plate_temp_initial_layer: ['65','65','65','65'], filament_max_volumetric_speed: ['15','15','15','15'], layer_height: '0.2', initial_layer_print_height: '0.2', initial_layer_line_width: '0.5', wall_generator: 'classic', precise_outer_wall: '1', elefant_foot_compensation: '0.15', reduce_crossing_wall: '1', seam_position: 'aligned', wall_loops: '3', top_shell_layers: '4', top_shell_thickness: '0.8', bottom_shell_layers: '3', top_surface_pattern: 'monotonicline', sparse_infill_density: '15%', sparse_infill_pattern: 'gyroid', initial_layer_speed: '35', initial_layer_infill_speed: '70', outer_wall_speed: '100', inner_wall_speed: '170', default_acceleration: '4500', outer_wall_acceleration: '3000', enable_overhang_speed: '1', enable_support: '0', timelapse_type: '0', print_sequence: 'by layer', enable_prime_tower: '1', prime_tower_brim_width: '6', prime_tower_width: '35', flush_into_support: '1', flush_into_infill: '1', flush_multiplier: '0.75', brim_type: 'outer_only', brim_width: '8', brim_object_gap: '0.15', different_settings_to_system: ['precise_outer_wall;reduce_crossing_wall;sparse_infill_pattern;wall_loops;default_acceleration;prime_tower_brim_width;timelapse_type;brim_type;brim_width','nozzle_temperature;filament_max_volumetric_speed','nozzle_temperature;filament_max_volumetric_speed','nozzle_temperature;filament_max_volumetric_speed','nozzle_temperature;filament_max_volumetric_speed',''] };
+          const bytes = await createZipFromPairs([
+            ['[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="config" ContentType="text/plain"/></Types>'],
+            ['_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+            ['3D/_rels/3dmodel.model.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/Objects/object_1.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'],
+            ['3D/Objects/object_1.model', obj1Xml],
+            ['3D/3dmodel.model', model3d],
+            ['Metadata/model_settings.config', `<?xml version="1.0" encoding="UTF-8"?><config><object id="10"><metadata key="name" value="Posavaso_Malvinas_Tatuaje"/><metadata key="extruder" value="3"/>${partsMeta}</object></config>`],
+            ['Metadata/project_settings.config', JSON.stringify(ps, null, 4)],
+          ]);
+          return { filename: 'Posavaso_Malvinas_Tatuaje_A1mini_BMCU.3mf', bytes };
+        }
         let filename = 'demo.3mf', dims = [90, 70, 55], ps = {}, ms = '';
         if (demoId === 'makerworld_multicolor_x1c') {
           filename = 'Dragoncito_MakerWorld_X1C.3mf'; dims = [88, 76, 95];
